@@ -104,8 +104,13 @@ export async function POST(req: Request) {
       }
 
       // Create ledger debit entry for party upon dispatch
+      const nextTxnSerial = (data.accounting_ledger || []).reduce(
+        (max: number, t: any) => Math.max(max, Number(t.serial_no) || 0),
+        0
+      ) + 1;
       const ledgerEntry = {
-        id: `TXN-${Date.now().toString().slice(-4)}`,
+        id: `TXN-${String(nextTxnSerial).padStart(3, '0')}`,
+        serial_no: nextTxnSerial,
         date: challan.date || new Date().toISOString().slice(0, 10),
         party_name: challan.party_name,
         type: 'DISPATCH_DEBIT',
@@ -141,8 +146,13 @@ export async function POST(req: Request) {
       if (!partyName || !productName || qty <= 0) {
         return NextResponse.json({ success: false, error: 'Party, product, and qty > 0 are required' }, { status: 400 });
       }
+      const nextCgrSerial = (data.customer_grs || []).reduce(
+        (max: number, g: any) => Math.max(max, Number(g.serial_no) || 0),
+        0
+      ) + 1;
       const gr = {
-        id: `CGR-${Date.now().toString().slice(-5)}`,
+        id: `CGR-${String(nextCgrSerial).padStart(3, '0')}`,
+        serial_no: nextCgrSerial,
         date: body.date || new Date().toISOString().slice(0, 10),
         party_name: partyName,
         product_name: productName,
@@ -154,8 +164,13 @@ export async function POST(req: Request) {
       };
       data.customer_grs.unshift(gr);
 
+      const nextTxnSerial = (data.accounting_ledger || []).reduce(
+        (max: number, t: any) => Math.max(max, Number(t.serial_no) || 0),
+        0
+      ) + 1;
       const ledgerEntry = {
-        id: `TXN-${Date.now().toString().slice(-4)}`,
+        id: `TXN-${String(nextTxnSerial).padStart(3, '0')}`,
+        serial_no: nextTxnSerial,
         date: gr.date,
         party_name: partyName,
         type: 'GR_RETURN',
@@ -174,8 +189,13 @@ export async function POST(req: Request) {
     if (action === 'add_payment') {
       // Manual credit entry into Party Account (UPI, Cash, Cheque, Bilty clearance)
       const payment = body.payment;
+      const nextSerial = (data.accounting_ledger || []).reduce(
+        (max: number, t: any) => Math.max(max, Number(t.serial_no) || 0),
+        0
+      ) + 1;
       const ledgerEntry = {
-        id: `TXN-${Date.now().toString().slice(-4)}`,
+        id: `TXN-${String(nextSerial).padStart(3, '0')}`,
+        serial_no: nextSerial,
         date: payment.date || new Date().toISOString().slice(0, 10),
         party_name: payment.party_name,
         type: 'PAYMENT_RECEIVED',
@@ -230,8 +250,13 @@ export async function POST(req: Request) {
           city: '',
         });
       }
+      const nextDpSerial = (data.direct_purchases || []).reduce(
+        (max: number, d: any) => Math.max(max, Number(d.serial_no) || 0),
+        0
+      ) + 1;
       const entry = {
-        id: `DP-${Date.now().toString().slice(-5)}`,
+        id: `DP-${String(nextDpSerial).padStart(3, '0')}`,
+        serial_no: nextDpSerial,
         date: body.date || new Date().toISOString().slice(0, 10),
         product_name: productName,
         supplier: supplierName,
@@ -254,8 +279,13 @@ export async function POST(req: Request) {
       if (!productName || qty <= 0) {
         return NextResponse.json({ success: false, error: 'Product and quantity > 0 are required' }, { status: 400 });
       }
+      const nextTrSerial = (data.stock_transfers || []).reduce(
+        (max: number, t: any) => Math.max(max, Number(t.serial_no) || 0),
+        0
+      ) + 1;
       const transfer = {
-        id: `TR-${Date.now().toString().slice(-5)}`,
+        id: `TR-${String(nextTrSerial).padStart(3, '0')}`,
+        serial_no: nextTrSerial,
         date: body.date || new Date().toISOString().slice(0, 10),
         product_name: productName,
         from_location: fromLocation,

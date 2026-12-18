@@ -13,10 +13,28 @@ export async function GET() {
       readStore<any[]>(PAYMENTS_KEY, 'payments.json', []),
     ]);
 
+    // Ensure every contractor has a 4-digit View-Only Login PIN (3001, 3002, ...)
+    let pinUpdated = false;
+    const usedPins = new Set(workers.map((w: any) => String(w.pin || '')).filter(Boolean));
+    let nextPinNum = 3001;
+    for (const w of workers) {
+      if (!w.pin) {
+        while (usedPins.has(String(nextPinNum))) nextPinNum += 1;
+        w.pin = String(nextPinNum);
+        usedPins.add(w.pin);
+        pinUpdated = true;
+      }
+    }
+    if (pinUpdated) {
+      await writeStore(WORKERS_KEY, 'workers.json', workers);
+    }
+
     const workerStats = workers.map((w: any) => {
-      const workerLots = lots.filter(
-        (l: any) =>
-          l.worker_id === w.id || l.worker_name?.toUpperCase() === w.name?.toUpperCase()
+      const isCuttingMaster = String(w.role || '').toLowerCase().includes('cutting');
+      const workerLots = lots.filter((l: any) =>
+        isCuttingMaster
+          ? l.master?.toUpperCase() === w.name?.toUpperCase()
+          : l.worker_id === w.id || l.worker_name?.toUpperCase() === w.name?.toUpperCase()
       );
 
       const totalGiven = workerLots.reduce(
@@ -36,10 +54,16 @@ export async function GET() {
         0
       );
       const totalPendingPcs = Math.max(0, totalGiven - (totalReceived + totalRejection + totalShortage));
-      const grossEarned = workerLots.reduce(
-        (acc: number, l: any) => acc + (Number(l.wage_earned) || 0),
-        0
-      );
+      const grossEarned = isCuttingMaster
+        ? workerLots.reduce(
+            (acc: number, l: any) =>
+              acc + (Number(l.given_qty ?? l.pieces) || 0) * (Number(l.cutting_rate) || 0),
+            0
+          )
+        : workerLots.reduce(
+            (acc: number, l: any) => acc + (Number(l.wage_earned) || 0),
+            0
+          );
 
       const workerPayments = payments.filter(
         (p: any) => p.worker_id === w.id || p.worker_name === w.name
@@ -72,13 +96,24 @@ export async function POST(req: Request) {
 
     if (body.action === 'add_contractor') {
       const workers = await readStore<any[]>(WORKERS_KEY, 'workers.json', []);
+      const usedPins = new Set(workers.map((w: any) => String(w.pin || '')).filter(Boolean));
+      let autoPin = String(body.pin || '').trim();
+      if (!autoPin) {
+        let p = 3001 + workers.length;
+        while (usedPins.has(String(p))) p += 1;
+        autoPin = String(p);
+      }
+      const roleType = String(body.role || 'Stitching').trim();
+      const loc = (body.location || 'Ludhiana').trim();
+      const isStitching = roleType.toLowerCase().includes('stitch') || roleType.toLowerCase().includes('job-work');
       const newContractor = {
         id: `C${String(workers.length + 1).padStart(2, '0')}-${Date.now().toString().slice(-3)}`,
         name: (body.name || 'New Contractor').trim(),
-        hindi_name: `${body.tailor_count || 8} Tailors · ${body.location || 'Ludhiana'}`,
-        role: 'Job-Work Contractor',
-        tailor_count: Number(body.tailor_count) || 8,
+        hindi_name: isStitching ? `${body.tailor_count || 8} Tailors · ${loc}` : `${roleType} · ${loc}`,
+        role: roleType,
+        tailor_count: isStitching ? (Number(body.tailor_count) || 8) : (Number(body.tailor_count) || 1),
         phone: body.phone || '',
+        pin: autoPin,
       };
       workers.push(newContractor);
       await writeStore(WORKERS_KEY, 'workers.json', workers);
@@ -86,8 +121,10 @@ export async function POST(req: Request) {
     }
 
     const payments = await readStore<any[]>(PAYMENTS_KEY, 'payments.json', []);
+    const nextSerial = payments.reduce((max, p) => Math.max(max, Number(p.serial_no) || 0), 0) + 1;
     const newPayment = {
-      id: `PAY-${Date.now().toString().slice(-5)}`,
+      id: `PAY-${String(nextSerial).padStart(3, '0')}`,
+      serial_no: nextSerial,
       date: body.date || new Date().toISOString().slice(0, 10),
       worker_id: body.worker_id,
       worker_name: body.worker_name,
