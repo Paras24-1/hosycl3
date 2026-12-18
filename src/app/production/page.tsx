@@ -202,10 +202,10 @@ const ALL_SECTION_IDS = [
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: Gauge },
-  { id: 'list', label: 'Job-Work Lots', icon: List },
+  { id: 'list', label: 'Production Lots', icon: List },
   { id: 'lot_register', label: 'Lot Register', icon: BookOpen },
   { id: 'kanban', label: 'Stage Board', icon: LayoutGrid },
-  { id: 'wages', label: 'Contractors', icon: Wallet },
+  { id: 'wages', label: 'Karigars / Units', icon: Wallet },
   { id: 'daybook', label: 'Day Book & Parchi', icon: Calendar },
   { id: 'fabric', label: 'Fabric Stock', icon: Layers },
   { id: 'warehouse', label: 'Warehouse Stock', icon: Package },
@@ -400,7 +400,7 @@ export default function ProductionPage() {
     doc.text('Production ERP ERP — Full Dashboard Report', 28, 28);
     doc.setFontSize(9);
     doc.setTextColor(165, 180, 252);
-    doc.text(`Generated: ${new Date().toLocaleString('en-IN')} | Lots: ${lots.length} | Contractors: ${contractors.length} | Fabrics: ${fabrics.length}`, 28, 44);
+    doc.text(`Generated: ${new Date().toLocaleString('en-IN')} | Lots: ${lots.length} | Karigars / Units: ${contractors.length} | Fabrics: ${fabrics.length}`, 28, 44);
 
     let y = 74;
 
@@ -427,7 +427,7 @@ export default function ProductionPage() {
     // 1. Overview KPIs
     addSection(
       '1. Overview Summary',
-      [['Total Lots', 'Given Pcs', 'Received Pcs', 'Pending Pcs', 'Payable Earned', 'Total Paid', 'Balance Due', 'Contractors']],
+      [['Total Lots', 'Given Pcs', 'Received Pcs', 'Pending Pcs', 'Payable Earned', 'Total Paid', 'Balance Due', 'Karigars / Units']],
       [[
         lots.length,
         totalGivenPcs.toLocaleString('en-IN'),
@@ -440,10 +440,10 @@ export default function ProductionPage() {
       ]]
     );
 
-    // 2. Contractors
+    // 2. Karigars / Units
     addSection(
-      '2. Contractors & Balances',
-      [['Contractor', 'Details', 'Phone', 'Lots', 'Given', 'Recd', 'Pending', 'Earned', 'Paid', 'Due / Adv']],
+      '2. Karigars / Units & Balances',
+      [['Karigar / Unit', 'Details', 'Phone', 'Lots', 'Given', 'Recd', 'Pending', 'Earned', 'Paid', 'Due / Adv']],
       contractors.map((c) => [
         c.name,
         c.hindi_name || '',
@@ -458,10 +458,10 @@ export default function ProductionPage() {
       ])
     );
 
-    // 3. Job-Work Lots
+    // 3. Production Lots
     addSection(
-      '3. Job-Work Lots',
-      [['Lot #', 'Date', 'Days Pending', 'Code', 'Contractor', 'Given', 'Recd', 'Rej', 'Short', 'Pending', 'Rate', 'Payable', 'Stage']],
+      '3. Production Lots',
+      [['Lot #', 'Date', 'Days Pending', 'Code', 'Karigar / Unit', 'Given', 'Recd', 'Rej', 'Short', 'Pending', 'Rate', 'Payable', 'Stage']],
       lots.map((l) => [
         `#${l.lot_no}`,
         l.date,
@@ -497,8 +497,8 @@ export default function ProductionPage() {
 
     // 5. Payments
     addSection(
-      '5. Contractor Payment History',
-      [['Parchi #', 'Date', 'Contractor', 'Mode', 'Notes', 'Amount']],
+      '5. Karigar / Unit Payment History',
+      [['Parchi #', 'Date', 'Karigar / Unit', 'Mode', 'Notes', 'Amount']],
       payments.map((p) => [
         p.id,
         p.date,
@@ -512,7 +512,7 @@ export default function ProductionPage() {
     // 6. Product Master
     addSection(
       '6. Product Master',
-      [['Code', 'Product Name', 'Category', 'Fabric/GSM', 'Sizes', 'Job-Work Rate', 'Wholesale Rate']],
+      [['Code', 'Product Name', 'Category', 'Fabric/GSM', 'Sizes', 'Mfg / Stitching Rate', 'Wholesale Rate']],
       customProducts.map((p) => [
         p.code,
         p.name,
@@ -639,7 +639,7 @@ export default function ProductionPage() {
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'CUT ONLY' | 'PENDING' | 'PARTIAL' | 'COMPLETE' | 'UNIT-A' | 'UNIT-B' | 'UNIT-C'>('ALL');
   const [groupBy, setGroupBy] = useState<'none' | 'worker' | 'master' | 'factory' | 'status'>('none');
 
-  // Assign Job-Worker to Cut-Only Lot Modal
+  // Assign Karigar / Unit to Cut-Only Lot Modal
   const [assignModalLot, setAssignModalLot] = useState<LotRow | null>(null);
   const [assignContractorId, setAssignContractorId] = useState('');
   const [assignDate, setAssignDate] = useState(new Date().toISOString().slice(0, 10));
@@ -805,7 +805,7 @@ export default function ProductionPage() {
   const [showPassbookModal, setShowPassbookModal] = useState(false);
   const [passbookContractor, setPassbookContractor] = useState<ContractorStat | null>(null);
 
-  // Add Contractor Modal
+  // Add Karigar / Unit Modal
   const [showAddContractorModal, setShowAddContractorModal] = useState(false);
   const [newContractorName, setNewContractorName] = useState('');
   const [newContractorRole, setNewContractorRole] = useState('Stitching');
@@ -843,13 +843,13 @@ export default function ProductionPage() {
     const digits = (contractor?.phone || '').replace(/\D/g, '');
     const phoneParam = digits.length === 10 ? `91${digits}` : digits.length > 10 ? digits : '';
     const msg = [
-      `*JOB-WORK PAYMENT PARCHI*`,
+      `*FACTORY PAYMENT PARCHI*`,
       `Parchi No: ${parchi.id}`,
       `Date: ${parchi.date}`,
-      `Contractor: ${parchi.worker_name}`,
+      `Karigar / Unit: ${parchi.worker_name}`,
       `Payment Mode: ${parchi.mode}`,
       `Amount Paid: ₹${Number(parchi.amount).toLocaleString('en-IN')}`,
-      `Notes: ${parchi.notes || 'Contractor job-work payment'}`,
+      `Notes: ${parchi.notes || 'Karigar / Unit factory payment'}`,
     ].join('\n');
     const url = phoneParam
       ? `https://wa.me/${phoneParam}?text=${encodeURIComponent(msg)}`
@@ -865,7 +865,7 @@ export default function ProductionPage() {
     doc.rect(0, 0, w, 64, 'F');
     doc.setTextColor(165, 180, 252);
     doc.setFontSize(9);
-    doc.text('JOB-WORK PAYMENT VOUCHER', w / 2, 24, { align: 'center' });
+    doc.text('FACTORY PAYMENT VOUCHER', w / 2, 24, { align: 'center' });
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(16);
     doc.text('PAYMENT PARCHI', w / 2, 46, { align: 'center' });
@@ -879,9 +879,9 @@ export default function ProductionPage() {
     doc.roundedRect(28, 104, w - 56, 150, 8, 8, 'FD');
 
     const rows = [
-      ['Paid To (Contractor):', parchi.worker_name],
+      ['Paid To (Karigar / Unit):', parchi.worker_name],
       ['Payment Mode:', parchi.mode],
-      ['Particulars / Notes:', parchi.notes || 'Contractor job-work payment'],
+      ['Particulars / Notes:', parchi.notes || 'Karigar / Unit factory payment'],
     ];
     let y = 132;
     rows.forEach(([k, v]) => {
@@ -904,7 +904,7 @@ export default function ProductionPage() {
     doc.setTextColor(100, 116, 139);
     doc.setFontSize(9);
     doc.line(36, 320, 156, 320);
-    doc.text('Contractor Signature', 96, 334, { align: 'center' });
+    doc.text('Karigar / Unit Signature', 96, 334, { align: 'center' });
     doc.line(w - 156, 320, w - 36, 320);
     doc.text('Authorized Signatory', w - 96, 334, { align: 'center' });
 
@@ -957,7 +957,7 @@ export default function ProductionPage() {
     doc.roundedRect(28, 104, w - 56, 176, 8, 8, 'FD');
 
     const rows = [
-      ['Fabricator / Contractor:', rec.worker_name],
+      ['Fabricator / Karigar / Unit:', rec.worker_name],
       ['Lot # / Style:', `#${rec.lot_no} (${rec.code})`],
       ['Good Received:', `${rec.good_recd} pcs`],
       ['Rejection / Shortage:', `${rec.rejection} Rej / ${rec.shortage} Short`],
@@ -1226,11 +1226,11 @@ export default function ProductionPage() {
   const handleDeleteContractor = (contractorId: string, name: string) => {
     if (!canDelete) return;
     const target = contractors.find((c) => c.id === contractorId);
-    requireActionPassword(`Delete Contractor: ${name}`, async () => {
+    requireActionPassword(`Delete Karigar / Unit: ${name}`, async () => {
       await fetch(`/api/production/workers?contractor_id=${encodeURIComponent(contractorId)}`, { method: 'DELETE' });
       if (target) {
         setUndoItem({
-          label: `Contractor ${name}`,
+          label: `Karigar / Unit ${name}`,
           restore: async () => {
             await fetch('/api/production/workers', {
               method: 'POST',
@@ -1770,7 +1770,7 @@ export default function ProductionPage() {
           rejection: 0,
           shortage: 0,
           remaining_pending: Math.max(0, pending - dep.qty),
-          notes: dep.notes || `Contractor deposit accepted → ${dep.location}`,
+          notes: dep.notes || `Karigar / Unit deposit accepted → ${dep.location}`,
         });
         await fetchData();
       } else {
@@ -2034,7 +2034,7 @@ export default function ProductionPage() {
         showToast(`Lot #${assignModalLot.lot_no} assigned to ${contractor.name}!`);
         await fetchData();
       } else {
-        showToast(json.error || 'Failed to assign job-worker');
+        showToast(json.error || 'Failed to assign productioner');
       }
     } finally {
       setIsSavingAssign(false);
@@ -2174,7 +2174,7 @@ export default function ProductionPage() {
           const msg = [
             `*LOT ISSUE SLIP — #${lotNum}*`,
             `Date: ${payload.date}`,
-            `Contractor: ${payload.worker_name}`,
+            `Karigar / Unit: ${payload.worker_name}`,
             `Design: ${payload.code} (${payload.size})`,
             `Given Pcs: ${given} pcs`,
             `Rate: ₹${rate}/pc`,
@@ -2288,11 +2288,11 @@ export default function ProductionPage() {
   }, [lots, searchQuery, activeFilter]);
 
   const groupedLots = useMemo(() => {
-    if (groupBy === 'none') return { 'All Job-Work Lots': filteredLots };
+    if (groupBy === 'none') return { 'All Production Lots': filteredLots };
     const groups: { [key: string]: LotRow[] } = {};
     filteredLots.forEach((l) => {
       let key = 'Other';
-      if (groupBy === 'worker') key = `Contractor: ${l.worker_name || 'UNASSIGNED'}`;
+      if (groupBy === 'worker') key = `Karigar / Unit: ${l.worker_name || 'UNASSIGNED'}`;
       else if (groupBy === 'master') key = `Cutting Master: ${l.master || 'UNASSIGNED'}`;
       else if (groupBy === 'factory') key = `Unit: ${l.factory || 'MAIN'}`;
       else if (groupBy === 'status') key = `${(STATUS_CONFIG[l.status || 'verified']?.label || 'Verified').toUpperCase()}`;
@@ -2304,16 +2304,16 @@ export default function ProductionPage() {
 
   const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
     overview: { title: 'Job-Work Overview', subtitle: `${contractors.length} contractors · ${totalPendingPcs.toLocaleString('en-IN')} pcs currently pending` },
-    list: { title: 'Job-Work Lots (Given vs Received)', subtitle: `${filteredLots.length} of ${lots.length} lots · Track receiving & pending balances` },
+    list: { title: 'Production Lots (Given vs Received)', subtitle: `${filteredLots.length} of ${lots.length} lots · Track receiving & pending balances` },
     lot_register: { title: 'Daily Lot Cut Register', subtitle: 'Date-wise, serial-wise & month-wise register of all cut lots with cost, MRP & barcode' },
     kanban: { title: 'Job-Work Stage Board', subtitle: 'Issued → Partial Received → Full Received → Packed' },
-    scanner: { title: 'AI Challan & Register Scanner', subtitle: 'Scan job-work register with Gemini Vision' },
-    wages: { title: 'Contractors & Payments', subtitle: `${contractors.length} contractors · ₹${totalWagesPending.toLocaleString('en-IN')} payment due` },
+    scanner: { title: 'AI Challan & Register Scanner', subtitle: 'Scan production register with Gemini Vision' },
+    wages: { title: 'Karigars / Units & Payments', subtitle: `${contractors.length} contractors · ₹${totalWagesPending.toLocaleString('en-IN')} payment due` },
     daybook: { title: 'Daily Day Book & Payment History', subtitle: `${payments.length} payments · ${lots.length} lots · Printable Payment Parchi` },
     fabric: { title: 'Fabric Stock & Lot Consumption', subtitle: `${fabrics.reduce((s, f) => s + f.remaining_mtr, 0).toLocaleString('en-IN')} mtr available in stock` },
     warehouse: { title: 'Warehouse Ready Stock', subtitle: `${totalReceivedPcs.toLocaleString('en-IN')} ready pcs received from contractors` },
     products: { title: 'Product Master (Self-Service Catalog)', subtitle: `${customProducts.length} products · Manage rates, GSM, sizes & photos` },
-    analytics: { title: 'Contractor Analytics', subtitle: 'Pending pieces & output breakdown across contractors' },
+    analytics: { title: 'Karigar / Unit Analytics', subtitle: 'Pending pieces & output breakdown across contractors' },
     assistant: { title: 'AI Job-Work Assistant', subtitle: 'Ask anything about contractors, pending pcs & payments' },
     users: { title: 'Users & Access Control (Owner Only)', subtitle: `${erpUsers.length} users · Manage PINs, roles, Edit & Delete permissions` },
   };
@@ -2321,7 +2321,7 @@ export default function ProductionPage() {
   const currentPage = PAGE_TITLES[activeView] || PAGE_TITLES.overview;
 
   return (
-    <ErpGate pageTitle="Job-Work & Contractor ERP" pageSubtitle="Contractor Tracking, Given vs Received & Payments" requiredRole="manager">
+    <ErpGate pageTitle="Job-Work & Manufacturer ERP" pageSubtitle="Karigar / Unit Tracking, Given vs Received & Payments" requiredRole="manager">
       <div className="flex h-screen overflow-hidden" style={{ background: '#F0F2F7', fontFamily: 'Inter, system-ui, sans-serif' }}>
 
         {/* Toast */}
@@ -2382,7 +2382,7 @@ export default function ProductionPage() {
             {(!sidebarCollapsed || mobileMenuOpen) && (
               <div className="ml-3 overflow-hidden">
                 <div className="text-white font-bold text-sm leading-none">Production ERP</div>
-                <div className="text-xs mt-0.5 font-medium" style={{ color: '#a5b4fc' }}>Contractor ERP</div>
+                <div className="text-xs mt-0.5 font-medium" style={{ color: '#a5b4fc' }}>Manufacturer ERP</div>
               </div>
             )}
             <button onClick={() => setSidebarCollapsed((c) => !c)} className="hidden md:block ml-auto p-1 rounded-lg transition" style={{ color: '#4b5563' }}>
@@ -2396,7 +2396,7 @@ export default function ProductionPage() {
           <nav className="flex-1 py-4 px-2 space-y-0.5 overflow-y-auto">
             {(!sidebarCollapsed || mobileMenuOpen) && (
               <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#374151' }}>
-                Job-Work Control
+                Factory Control
               </div>
             )}
             {NAV_ITEMS.filter((item) => {
@@ -2471,7 +2471,7 @@ export default function ProductionPage() {
               {(!sidebarCollapsed || mobileMenuOpen) && (
                 <div className="flex-1 overflow-hidden">
                   <div className="text-xs font-semibold text-white/80 leading-none">Job-Work Desk</div>
-                  <div className="text-[10px] mt-0.5" style={{ color: '#a5b4fc' }}>{contractors.length} Contractors</div>
+                  <div className="text-[10px] mt-0.5" style={{ color: '#a5b4fc' }}>{contractors.length} Karigars / Units</div>
                 </div>
               )}
             </div>
@@ -2593,9 +2593,9 @@ export default function ProductionPage() {
                 { label: 'Total Lots', value: lots.length, icon: Hash, color: '#6366f1', bg: '#eef2ff', trend: 'Issued' },
                 { label: 'Total Issued', value: totalGivenPcs.toLocaleString('en-IN'), icon: Scissors, color: '#8b5cf6', bg: '#f5f3ff', trend: 'All-time Outward' },
                 { label: 'Received Back', value: totalReceivedPcs.toLocaleString('en-IN'), icon: CheckCircle2, color: '#10b981', bg: '#f0fdf4', trend: `${Math.round((totalReceivedPcs / Math.max(1, totalGivenPcs)) * 100)}%` },
-                { label: 'With Contractor (Pending)', value: totalPendingPcs.toLocaleString('en-IN'), icon: Package, color: '#f59e0b', bg: '#fffbeb', trend: `${totalGivenPcs.toLocaleString('en-IN')} - ${totalReceivedPcs.toLocaleString('en-IN')}` },
+                { label: 'With Karigar / Unit (Pending)', value: totalPendingPcs.toLocaleString('en-IN'), icon: Package, color: '#f59e0b', bg: '#fffbeb', trend: `${totalGivenPcs.toLocaleString('en-IN')} - ${totalReceivedPcs.toLocaleString('en-IN')}` },
                 { label: 'Payment Due', value: `₹${(totalWagesPending / 1000).toFixed(1)}k`, icon: IndianRupee, color: '#ec4899', bg: '#fdf2f8', trend: 'On Recd Pcs' },
-                { label: 'Contractors', value: contractors.length, icon: Users, color: '#06b6d4', bg: '#ecfeff', trend: 'Active Units' },
+                { label: 'Karigars / Units', value: contractors.length, icon: Users, color: '#06b6d4', bg: '#ecfeff', trend: 'Active Units' },
               ].map((kpi, i) => {
                 const Icon = kpi.icon;
                 return (
@@ -2618,7 +2618,7 @@ export default function ProductionPage() {
 
           {loading && (
             <div className="flex-1 flex items-center justify-center">
-              <div className="text-sm font-semibold text-slate-600">Loading Job-Work Contractors & Lots…</div>
+              <div className="text-sm font-semibold text-slate-600">Loading Job-Work Karigars / Units & Lots…</div>
             </div>
           )}
 
@@ -2636,7 +2636,7 @@ export default function ProductionPage() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button onClick={() => setShowAddContractorModal(true)} className="px-3.5 py-2 rounded-xl text-xs font-bold text-white" style={{ background: '#4f46e5' }}>
-                      1. + Add Contractor
+                      1. + Add Karigar / Unit
                     </button>
                     <button onClick={() => { setActiveView('products'); openAddProduct(); }} className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-indigo-700 border" style={{ borderColor: '#c7d2fe' }}>
                       2. + Add Product
@@ -2650,8 +2650,8 @@ export default function ProductionPage() {
               {/* Quick Tiles */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { title: 'Job-Work Lots', desc: `${totalGivenPcs} given · ${totalReceivedPcs} recd · ${totalPendingPcs} pending`, icon: List, color: '#6366f1', bg: '#eef2ff', action: 'Track Lots', view: 'list' as const, badge: `${lots.length} lots` },
-                  { title: 'Contractors', desc: `${contractors.length} contractors · ₹${totalWagesPending.toLocaleString('en-IN')} payment due`, icon: Wallet, color: '#f59e0b', bg: '#fffbeb', action: 'View Contractors', view: 'wages' as const, badge: 'Payments' },
+                  { title: 'Production Lots', desc: `${totalGivenPcs} given · ${totalReceivedPcs} recd · ${totalPendingPcs} pending`, icon: List, color: '#6366f1', bg: '#eef2ff', action: 'Track Lots', view: 'list' as const, badge: `${lots.length} lots` },
+                  { title: 'Karigars / Units', desc: `${contractors.length} contractors · ₹${totalWagesPending.toLocaleString('en-IN')} payment due`, icon: Wallet, color: '#f59e0b', bg: '#fffbeb', action: 'View Karigars / Units', view: 'wages' as const, badge: 'Payments' },
                   ...(!isContractor ? [
                     { title: 'Stage Board', desc: 'Visual flow: Issued → Partial Recd → Full Recd → Packed', icon: LayoutGrid, color: '#8b5cf6', bg: '#f5f3ff', action: 'Open Board', view: 'kanban' as const, badge: 'Kanban' },
                     { title: 'AI Assistant', desc: 'Ask contractor pending pieces or payment balances instantly', icon: Bot, color: '#10b981', bg: '#f0fdf4', action: 'Ask AI', view: 'assistant' as const, badge: 'Live' },
@@ -2699,15 +2699,15 @@ export default function ProductionPage() {
                 </div>
               )}
 
-              {/* Pending Contractor Deposits Banner (Admin Approval) */}
+              {/* Pending Karigar / Unit Deposits Banner (Admin Approval) */}
               {!isContractor && lots.some((l) => l.pending_deposit) && (
                 <div className="rounded-2xl border border-indigo-300 bg-indigo-50 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-sm font-bold text-indigo-950">
-                      {lots.filter((l) => l.pending_deposit).length} Contractor Deposit(s) Waiting for Your Acceptance
+                      {lots.filter((l) => l.pending_deposit).length} Karigar / Unit Deposit(s) Waiting for Your Acceptance
                     </div>
                     <div className="text-xs text-indigo-700">
-                      Contractors have submitted finished pieces — review &amp; click &ldquo;Accept Deposit&rdquo; below to credit wages and add to stock.
+                      Karigars / Units have submitted finished pieces — review &amp; click &ldquo;Accept Deposit&rdquo; below to credit wages and add to stock.
                     </div>
                   </div>
                   <button
@@ -2728,10 +2728,10 @@ export default function ProductionPage() {
                     </div>
                     <div>
                       <div className="text-sm font-bold text-amber-950">
-                        {lots.filter(isCutOnlyLot).length} Cut Lot(s) Pending Job-Worker Assignment ({lots.filter(isCutOnlyLot).reduce((s, l) => s + getGiven(l), 0).toLocaleString('en-IN')} pcs)
+                        {lots.filter(isCutOnlyLot).length} Cut Lot(s) Pending Karigar / Unit Assignment ({lots.filter(isCutOnlyLot).reduce((s, l) => s + getGiven(l), 0).toLocaleString('en-IN')} pcs)
                       </div>
                       <div className="text-xs text-amber-800">
-                        These lots are cut &amp; deducted from fabric stock, waiting to be assigned to a job-worker.
+                        These lots are cut &amp; deducted from fabric stock, waiting to be assigned to a productioner.
                       </div>
                     </div>
                   </div>
@@ -2742,7 +2742,7 @@ export default function ProductionPage() {
                     }}
                     className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700"
                   >
-                    View &amp; Assign Job-Worker →
+                    View &amp; Assign Karigar / Unit →
                   </button>
                 </div>
               )}
@@ -2751,7 +2751,7 @@ export default function ProductionPage() {
               <div className="rounded-2xl border overflow-hidden" style={{ background: '#fff', borderColor: '#e5e7eb' }}>
                 <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: '#f3f4f6' }}>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Pending Receiving from Contractors</div>
+                    <div className="text-sm font-bold text-slate-900">Pending Receiving from Karigars / Units</div>
                     <div className="text-xs text-slate-400">Live tracking of pieces given vs received back</div>
                   </div>
                   <button onClick={() => setActiveView('list')} className="text-xs font-semibold text-indigo-600">View All Lots →</button>
@@ -2760,7 +2760,7 @@ export default function ProductionPage() {
                   <table className="w-full text-xs">
                     <thead>
                       <tr style={{ background: '#f9fafb' }}>
-                        {['Lot #', 'Contractor', 'Design Code', 'Given', 'Received', 'Pending', 'Payable', 'Action'].map((h) => (
+                        {['Lot #', 'Karigar / Unit', 'Design Code', 'Given', 'Received', 'Pending', 'Payable', 'Action'].map((h) => (
                           <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                         ))}
                       </tr>
@@ -2889,20 +2889,20 @@ export default function ProductionPage() {
                 </div>
               </div>
 
-              {/* Job-Worker-Wise Summary Table */}
+              {/* Karigar / Unit-Wise Summary Table */}
               <div className="rounded-2xl border overflow-hidden" style={{ background: '#fff', borderColor: '#e5e7eb' }}>
                 <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: '#f3f4f6' }}>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">Job-Worker-Wise Summary (All {contractors.length} Contractors)</div>
+                    <div className="text-sm font-bold text-slate-900">Karigar / Unit-Wise Summary (All {contractors.length} Karigars / Units)</div>
                     <div className="text-xs text-slate-400">Total pieces given, received back, and pending per contractor</div>
                   </div>
-                  <button onClick={() => setActiveView('wages')} className="text-xs font-semibold text-indigo-600">Open Contractor Cards →</button>
+                  <button onClick={() => setActiveView('wages')} className="text-xs font-semibold text-indigo-600">Open Karigar / Unit Cards →</button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
                       <tr style={{ background: '#f9fafb' }}>
-                        {['Contractor', 'Lots', 'Given Pcs', 'Received Pcs', 'Pending Pcs', 'Payable', 'Paid', 'Balance Due'].map((h) => (
+                        {['Karigar / Unit', 'Lots', 'Given Pcs', 'Received Pcs', 'Pending Pcs', 'Payable', 'Paid', 'Balance Due'].map((h) => (
                           <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                         ))}
                       </tr>
@@ -2936,7 +2936,7 @@ export default function ProductionPage() {
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 font-black text-slate-900" style={{ background: '#f8fafc', borderColor: '#e2e8f0' }}>
-                        <td className="px-4 py-3">GRAND TOTAL ({contractors.length} Contractors)</td>
+                        <td className="px-4 py-3">GRAND TOTAL ({contractors.length} Karigars / Units)</td>
                         <td className="px-4 py-3">{lots.length}</td>
                         <td className="px-4 py-3">{totalGivenPcs.toLocaleString('en-IN')}</td>
                         <td className="px-4 py-3 text-emerald-600">{totalReceivedPcs.toLocaleString('en-IN')}</td>
@@ -3014,7 +3014,7 @@ export default function ProductionPage() {
                   style={{ borderColor: '#e5e7eb', background: '#fff', color: '#6b7280' }}
                 >
                   <option value="none">No Grouping</option>
-                  <option value="worker">Group by Contractor</option>
+                  <option value="worker">Group by Karigar / Unit</option>
                   <option value="status">Group by Stage</option>
                   <option value="factory">Group by Unit</option>
                 </select>
@@ -3022,7 +3022,7 @@ export default function ProductionPage() {
                   onClick={() =>
                     downloadCsv(
                       `jobwork-lots-${new Date().toISOString().slice(0, 10)}.csv`,
-                      ['Lot #', 'Date', 'Days Pending', 'Design Code', 'Contractor', 'Unit', 'Given Pcs', 'Received Pcs', 'Rejection Pcs', 'Shortage Pcs', 'Pending Pcs', 'Rate (₹)', 'Payable (₹)', 'Stage', 'Fabric', 'Meters Used', 'Notes'],
+                      ['Lot #', 'Date', 'Days Pending', 'Design Code', 'Karigar / Unit', 'Unit', 'Given Pcs', 'Received Pcs', 'Rejection Pcs', 'Shortage Pcs', 'Pending Pcs', 'Rate (₹)', 'Payable (₹)', 'Stage', 'Fabric', 'Meters Used', 'Notes'],
                       filteredLots.map((l) => [
                         l.lot_no,
                         l.date,
@@ -3081,7 +3081,7 @@ export default function ProductionPage() {
                               />
                             </th>
                           )}
-                          {['Lot #', 'Date', 'Code', 'Contractor', 'Given', 'Received', 'Pending', 'Rate', 'Payable', 'Stage', 'Action'].map((h) => (
+                          {['Lot #', 'Date', 'Code', 'Karigar / Unit', 'Given', 'Received', 'Pending', 'Rate', 'Payable', 'Stage', 'Action'].map((h) => (
                             <th key={h} className="px-3 py-3 text-left font-semibold uppercase tracking-wider text-slate-500" style={{ fontSize: 10 }}>{h}</th>
                           ))}
                         </tr>
@@ -3147,7 +3147,7 @@ export default function ProductionPage() {
                                         }}
                                         className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
                                       >
-                                        Sent to Contractor
+                                        Sent to Karigar / Unit
                                       </button>
                                     )}
                                   </div>
@@ -3381,7 +3381,7 @@ export default function ProductionPage() {
                       onClick={() =>
                         downloadCsv(
                           `lot-register-${lotRegMonth || lotRegDate || 'all'}.csv`,
-                          ['Date', 'Lot #', 'Design', 'Cutting Master', 'Contractor', 'Fabric 1', 'Fabric 2', 'Given Pcs', 'Cost/Pc', 'Retail Price', 'Barcode'],
+                          ['Date', 'Lot #', 'Design', 'Cutting Master', 'Karigar / Unit', 'Fabric 1', 'Fabric 2', 'Given Pcs', 'Cost/Pc', 'Retail Price', 'Barcode'],
                           regRows.map((l) => [
                             l.date,
                             l.lot_no,
@@ -3410,7 +3410,7 @@ export default function ProductionPage() {
                     <table className="w-full text-xs">
                       <thead>
                         <tr style={{ background: '#f9fafb' }}>
-                          {['Date', 'Lot #', 'Design', 'Cutting Master', 'Contractor', 'Fabric(s)', 'Given Pcs', 'Cost / Pc', 'Retail (MRP)', 'Barcode'].map((h) => (
+                          {['Date', 'Lot #', 'Design', 'Cutting Master', 'Karigar / Unit', 'Fabric(s)', 'Given Pcs', 'Cost / Pc', 'Retail (MRP)', 'Barcode'].map((h) => (
                             <th key={h} className="px-3 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                           ))}
                         </tr>
@@ -3515,7 +3515,7 @@ export default function ProductionPage() {
                   <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: '#1e293b' }}>
                     <div className="flex items-center gap-2">
                       <Camera className="w-4 h-4 text-indigo-400" />
-                      <span className="text-xs font-bold text-white">Job-Work Register / Challan</span>
+                      <span className="text-xs font-bold text-white">Cutting Format / Lot Sheet</span>
                     </div>
                     <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*" className="hidden" />
                     <div className="flex items-center gap-2">
@@ -3576,7 +3576,7 @@ export default function ProductionPage() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr style={{ background: '#f9fafb' }}>
-                            {['Lot#', 'Contractor', 'Code', 'Given Pcs', 'Rate', 'Amount'].map((h) => (
+                            {['Lot#', 'Karigar / Unit', 'Code', 'Given Pcs', 'Rate', 'Amount'].map((h) => (
                               <th key={h} className="px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-slate-500" style={{ fontSize: 10 }}>{h}</th>
                             ))}
                           </tr>
@@ -3607,7 +3607,7 @@ export default function ProductionPage() {
           {!loading && activeView === 'wages' && (
             <div className="px-6 pb-8 pt-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-slate-500">Manage job-work contractor units, pending pieces &amp; settlements</div>
+                <div className="text-xs font-semibold text-slate-500">Manage production contractor units, pending pieces &amp; settlements</div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() =>
@@ -3639,7 +3639,7 @@ export default function ProductionPage() {
                       className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-sm"
                       style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
                     >
-                      <Plus className="w-3.5 h-3.5" /> Add Contractor
+                      <Plus className="w-3.5 h-3.5" /> Add Karigar / Unit
                     </button>
                   )}
                 </div>
@@ -3647,7 +3647,7 @@ export default function ProductionPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 {[
                   { label: 'Payable (On Received Pcs)', value: `₹${totalWagesEarned.toLocaleString('en-IN')}`, color: '#6366f1', bg: '#eef2ff' },
-                  { label: 'Total Paid to Contractors', value: `₹${totalWagesPaid.toLocaleString('en-IN')}`, color: '#10b981', bg: '#f0fdf4' },
+                  { label: 'Total Paid to Karigars / Units', value: `₹${totalWagesPaid.toLocaleString('en-IN')}`, color: '#10b981', bg: '#f0fdf4' },
                   { label: 'Balance Due', value: `₹${totalWagesPending.toLocaleString('en-IN')}`, color: '#f59e0b', bg: '#fffbeb' },
                 ].map((s, i) => (
                   <div key={i} className="rounded-2xl p-4 border flex items-center gap-4 bg-white" style={{ borderColor: '#e5e7eb' }}>
@@ -3685,11 +3685,11 @@ export default function ProductionPage() {
               {contractors.length === 0 ? (
                 <div className="rounded-2xl border p-12 bg-white text-center space-y-3" style={{ borderColor: '#e5e7eb' }}>
                   <Users className="w-10 h-10 text-indigo-400 mx-auto" />
-                  <div className="text-sm font-bold text-slate-900">No Contractors Added Yet</div>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">Add your job-work contractors (Stitching, Printer, Embroidery, Smocking, Button, Washing, Press) to start issuing lots and tracking balances.</p>
+                  <div className="text-sm font-bold text-slate-900">No Karigars / Units Added Yet</div>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">Add your production contractors (Stitching, Printer, Embroidery, Smocking, Button, Washing, Press) to start issuing lots and tracking balances.</p>
                   {!isContractor && (
                     <button onClick={() => setShowAddContractorModal(true)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-                      <Plus className="w-4 h-4" /> Add Your First Contractor
+                      <Plus className="w-4 h-4" /> Add Your First Karigar / Unit
                     </button>
                   )}
                 </div>
@@ -3699,7 +3699,7 @@ export default function ProductionPage() {
                   .filter((c) => {
                     if (contractorRoleFilter === 'ALL') return true;
                     const r = (c.role || 'Stitching').toLowerCase();
-                    if (contractorRoleFilter === 'Stitching') return r.includes('stitch') || r.includes('job-work');
+                    if (contractorRoleFilter === 'Stitching') return r.includes('stitch') || r.includes('production');
                     return r.includes(contractorRoleFilter.toLowerCase());
                   })
                   .map((c, i) => {
@@ -3799,7 +3799,7 @@ export default function ProductionPage() {
                         {canDelete && (
                           <button
                             onClick={() => handleDeleteContractor(c.id, c.name)}
-                            title="Delete Contractor"
+                            title="Delete Karigar / Unit"
                             className="px-2.5 py-1.5 rounded-xl border text-rose-500 hover:bg-rose-50"
                             style={{ borderColor: '#fecdd3' }}
                           >
@@ -3870,7 +3870,7 @@ export default function ProductionPage() {
                         <div className="text-xl font-black text-emerald-600 mt-1">₹{totalIn.toLocaleString('en-IN')}</div>
                       </div>
                       <div className="rounded-2xl border p-4 bg-white" style={{ borderColor: '#e5e7eb' }}>
-                        <div className="text-xs text-slate-500">Paid Out (Contractors + Fabric)</div>
+                        <div className="text-xs text-slate-500">Paid Out (Karigars / Units + Fabric)</div>
                         <div className="text-xl font-black text-rose-600 mt-1">₹{(contOut + fabOut).toLocaleString('en-IN')}</div>
                       </div>
                       <div className="rounded-2xl border p-4 bg-white" style={{ borderColor: '#e5e7eb' }}>
@@ -3917,7 +3917,7 @@ export default function ProductionPage() {
                 <div className="rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
                   <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: '#f3f4f6' }}>
                     <div>
-                      <div className="text-sm font-bold text-slate-900">Contractor Payment History</div>
+                      <div className="text-sm font-bold text-slate-900">Karigar / Unit Payment History</div>
                       <div className="text-xs text-slate-400">Click &ldquo;Print Parchi&rdquo; on any entry to print a payment voucher</div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -3931,7 +3931,7 @@ export default function ProductionPage() {
                         onClick={() =>
                           downloadCsv(
                             `jobwork-payments-${new Date().toISOString().slice(0, 10)}.csv`,
-                            ['Parchi #', 'Date', 'Contractor', 'Mode', 'Notes', 'Amount (₹)'],
+                            ['Parchi #', 'Date', 'Karigar / Unit', 'Mode', 'Notes', 'Amount (₹)'],
                             payments
                               .filter((p) => !dayBookDate || p.date === dayBookDate)
                               .map((p) => [p.id, p.date, p.worker_name, p.mode, p.notes || '', p.amount])
@@ -3948,7 +3948,7 @@ export default function ProductionPage() {
                     <table className="w-full text-xs">
                       <thead>
                         <tr style={{ background: '#f9fafb' }}>
-                          {['Parchi #', 'Date', 'Contractor', 'Mode', 'Notes', 'Amount', 'Action'].map((h) => (
+                          {['Parchi #', 'Date', 'Karigar / Unit', 'Mode', 'Notes', 'Amount', 'Action'].map((h) => (
                             <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                           ))}
                         </tr>
@@ -4011,7 +4011,7 @@ export default function ProductionPage() {
                     <table className="w-full text-xs">
                       <thead>
                         <tr style={{ background: '#f9fafb' }}>
-                          {['Receipt No', 'Date', 'Lot #', 'Contractor', 'Design', 'Good Recd', 'Rej / Short', 'Pending', 'Location', 'Actions'].map((h) => (
+                          {['Receipt No', 'Date', 'Lot #', 'Karigar / Unit', 'Design', 'Good Recd', 'Rej / Short', 'Pending', 'Location', 'Actions'].map((h) => (
                             <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                           ))}
                         </tr>
@@ -4078,7 +4078,7 @@ export default function ProductionPage() {
                     <table className="w-full text-xs">
                       <thead>
                         <tr style={{ background: '#f9fafb' }}>
-                          {['Date', 'Lot #', 'Contractor', 'Design', 'Given', 'Received', 'Pending', 'Payable'].map((h) => (
+                          {['Date', 'Lot #', 'Karigar / Unit', 'Design', 'Given', 'Received', 'Pending', 'Payable'].map((h) => (
                             <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                           ))}
                         </tr>
@@ -4191,7 +4191,7 @@ export default function ProductionPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-slate-500">Purchase fabric rolls and track automatic meter deductions per job-work lot</div>
+                <div className="text-xs font-semibold text-slate-500">Purchase fabric rolls and track automatic meter deductions per production lot</div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() =>
@@ -5065,7 +5065,7 @@ export default function ProductionPage() {
                     <table className="w-full text-xs">
                       <thead>
                         <tr style={{ background: '#f9fafb' }}>
-                          {['Lot #', 'Receive Date', 'Design Code', 'Size', 'Contractor', 'Ready Pcs', 'Stage', 'Action'].map((h) => (
+                          {['Lot #', 'Receive Date', 'Design Code', 'Size', 'Karigar / Unit', 'Ready Pcs', 'Stage', 'Action'].map((h) => (
                             <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
                           ))}
                         </tr>
@@ -5140,7 +5140,7 @@ export default function ProductionPage() {
                     onClick={() =>
                       downloadCsv(
                         `jobwork-products-${new Date().toISOString().slice(0, 10)}.csv`,
-                        ['Design Code', 'Product Name', 'Category', 'Fabric/GSM', 'Sizes', 'Job-Work Rate (₹)', 'Wholesale Rate (₹)', 'Notes'],
+                        ['Design Code', 'Product Name', 'Category', 'Fabric/GSM', 'Sizes', 'Mfg / Stitching Rate (₹)', 'Wholesale Rate (₹)', 'Notes'],
                         customProducts.map((p) => [
                           p.code,
                           p.name,
@@ -5179,7 +5179,7 @@ export default function ProductionPage() {
                 <div className="rounded-2xl border p-12 bg-white text-center space-y-3" style={{ borderColor: '#e5e7eb' }}>
                   <Shirt className="w-10 h-10 text-indigo-400 mx-auto" />
                   <div className="text-sm font-bold text-slate-900">No Products Added Yet</div>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">Add your own garment styles, job-work rates, wholesale rates, and photos. They automatically appear as presets when issuing lots.</p>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">Add your own garment styles, production rates, wholesale rates, and photos. They automatically appear as presets when issuing lots.</p>
                   <button onClick={openAddProduct} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
                     <Plus className="w-4 h-4" /> Add Your First Product
                   </button>
@@ -5216,7 +5216,7 @@ export default function ProductionPage() {
                         <div className="grid grid-cols-2 gap-2 mt-auto pt-2">
                           <div className="rounded-xl p-2 bg-amber-50 text-center">
                             <div className="text-xs font-black text-amber-700">₹{p.job_work_rate}/pc</div>
-                            <div className="text-[10px] text-amber-600">Job-Work Rate</div>
+                            <div className="text-[10px] text-amber-600">Mfg / Stitching Rate</div>
                           </div>
                           <div className="rounded-xl p-2 bg-emerald-50 text-center">
                             <div className="text-xs font-black text-emerald-700">₹{p.wholesale_rate}/pc</div>
@@ -5265,12 +5265,12 @@ export default function ProductionPage() {
             <div className="px-6 pb-8 pt-4 space-y-5">
               <div className="rounded-2xl border p-5 bg-white" style={{ borderColor: '#e5e7eb' }}>
                 <div className="flex items-center justify-between mb-4">
-                  <div className="text-sm font-bold text-slate-900">Pending Pieces by Contractor</div>
+                  <div className="text-sm font-bold text-slate-900">Pending Pieces by Karigar / Unit</div>
                   <button
                     onClick={() =>
                       downloadCsv(
                         `jobwork-analytics-${new Date().toISOString().slice(0, 10)}.csv`,
-                        ['Contractor', 'Details', 'Given Pcs', 'Received Pcs', 'Pending Pcs', 'Earned (₹)', 'Paid (₹)', 'Due (₹)'],
+                        ['Karigar / Unit', 'Details', 'Given Pcs', 'Received Pcs', 'Pending Pcs', 'Earned (₹)', 'Paid (₹)', 'Due (₹)'],
                         contractors.map((c) => [
                           c.name,
                           c.hindi_name,
@@ -5632,7 +5632,7 @@ export default function ProductionPage() {
             {[
               { id: 'overview', label: 'Overview', icon: Gauge },
               { id: 'list', label: 'Lots', icon: List },
-              { id: 'wages', label: 'Contractors', icon: Wallet },
+              { id: 'wages', label: 'Karigars / Units', icon: Wallet },
               { id: 'fabric', label: 'Fabric', icon: Layers },
             ].map((item) => {
               const Icon = item.icon;
@@ -5696,7 +5696,7 @@ export default function ProductionPage() {
                     return (
                       <>
                         <div>
-                          <label className="text-xs font-semibold text-slate-700 mb-1 block">Filter by Contractor / Fabricator</label>
+                          <label className="text-xs font-semibold text-slate-700 mb-1 block">Filter by Karigar / Unit / Fabricator</label>
                           <select
                             value={receiveContractorFilter}
                             onChange={(e) => {
@@ -5716,7 +5716,7 @@ export default function ProductionPage() {
                             className="w-full px-3 py-2 text-xs font-bold rounded-xl border outline-none bg-indigo-50/50 focus:ring-2 focus:ring-indigo-200"
                             style={{ borderColor: '#c7d2fe' }}
                           >
-                            <option value="ALL">All Contractors ({allPendingAssigned.length} pending lots)</option>
+                            <option value="ALL">All Karigars / Units ({allPendingAssigned.length} pending lots)</option>
                             {contractorNames.map((name) => {
                               const cnt = allPendingAssigned.filter((l) => l.worker_name === name).length;
                               return (
@@ -5886,7 +5886,7 @@ export default function ProductionPage() {
           );
         })()}
 
-        {/* Contractor Deposit Finished Pieces Modal */}
+        {/* Karigar / Unit Deposit Finished Pieces Modal */}
         {isContractor && depositModalLot && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
             <div className="w-full max-w-md rounded-2xl border overflow-hidden bg-white shadow-2xl" style={{ borderColor: '#e5e7eb' }}>
@@ -5988,7 +5988,7 @@ export default function ProductionPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold text-slate-700 mb-1 block">Contractor</label>
+                    <label className="font-semibold text-slate-700 mb-1 block">Karigar / Unit</label>
                     <select
                       value={editLotContractorId}
                       onChange={(e) => {
@@ -6087,12 +6087,12 @@ export default function ProductionPage() {
           </div>
         )}
 
-        {/* Pay Contractor Modal */}
+        {/* Pay Karigar / Unit Modal */}
         {showPayModal && selectedContractorForPay && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
             <div className="w-full max-w-sm rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
               <div className="px-5 py-4 border-b flex items-center justify-between" style={{ background: '#0a0e1a' }}>
-                <div className="text-sm font-bold text-white">Pay Contractor</div>
+                <div className="text-sm font-bold text-white">Pay Karigar / Unit</div>
                 <button onClick={() => setShowPayModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
               </div>
               <div className="p-5 space-y-4">
@@ -6120,7 +6120,7 @@ export default function ProductionPage() {
                 })()}
                 {contractors.length > 1 && (
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Select Contractor</label>
+                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Select Karigar / Unit</label>
                     <select
                       value={selectedContractorForPay.id}
                       onChange={(e) => {
@@ -6241,13 +6241,13 @@ export default function ProductionPage() {
           </div>
         )}
 
-        {/* Contractor Passbook Modal */}
+        {/* Karigar / Unit Passbook Modal */}
         {showPassbookModal && passbookContractor && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
             <div className="w-full max-w-lg rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
               <div className="px-5 py-4 border-b flex items-center justify-between" style={{ background: '#0a0e1a' }}>
                 <div>
-                  <div className="text-sm font-bold text-white">Contractor Passbook — {passbookContractor.name}</div>
+                  <div className="text-sm font-bold text-white">Karigar / Unit Passbook — {passbookContractor.name}</div>
                   <div className="text-xs mt-0.5 text-indigo-300">{passbookContractor.hindi_name}</div>
                 </div>
                 <button onClick={() => setShowPassbookModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
@@ -6349,14 +6349,14 @@ export default function ProductionPage() {
                     />
                   </div>
                   <div className="col-span-2">
-                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Job-Work Contractor</label>
+                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Job-Work Karigar / Unit</label>
                     <select
                       value={newLotContractorId}
                       onChange={(e) => setNewLotContractorId(e.target.value)}
                       className="w-full px-3 py-2 text-xs font-semibold rounded-xl border outline-none focus:ring-2 focus:ring-indigo-200"
                       style={{ borderColor: '#e5e7eb' }}
                     >
-                      <option value="__CUT_ONLY__">— Cut Only (Not Assigned to Job-Worker Yet) —</option>
+                      <option value="__CUT_ONLY__">— Cut Only (Not Assigned to Karigar / Unit Yet) —</option>
                       {contractors.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.hindi_name})
@@ -6669,11 +6669,11 @@ export default function ProductionPage() {
                           </optgroup>
                         )}
                         {contractors.filter((c) => !(c.role || '').toLowerCase().includes('cutting')).length > 0 && (
-                          <optgroup label="All Contractors / Staff">
+                          <optgroup label="All Karigars / Units / Staff">
                             {contractors
                               .filter((c) => !(c.role || '').toLowerCase().includes('cutting'))
                               .map((c) => (
-                                <option key={c.id} value={c.name}>{c.name} ({c.role || 'Contractor'})</option>
+                                <option key={c.id} value={c.name}>{c.name} ({c.role || 'Karigar / Unit'})</option>
                               ))}
                           </optgroup>
                         )}
@@ -6723,7 +6723,7 @@ export default function ProductionPage() {
                       />
                       <datalist id="process-vendor-list">
                         {contractors
-                          .filter((c) => !['stitching', 'job-work contractor'].includes((c.role || '').toLowerCase()))
+                          .filter((c) => !['stitching', 'production contractor'].includes((c.role || '').toLowerCase()))
                           .map((c) => (
                             <option key={c.id} value={c.name}>
                               {c.name} ({c.role})
@@ -6754,7 +6754,7 @@ export default function ProductionPage() {
                         style={{ borderColor: '#cbd5e1' }}
                       >
                         <option value="at_printer">At Printer</option>
-                        <option value="sent_to_contractor">With Contractor</option>
+                        <option value="sent_to_contractor">With Karigar / Unit</option>
                       </select>
                     </div>
                   </div>
@@ -6785,7 +6785,7 @@ export default function ProductionPage() {
                         <span>Fabric: <b className="text-emerald-700">₹{fabPerPc.toFixed(2)}</b></span>
                         <span>Master: <b className="text-amber-700">₹{cutPerPc.toFixed(2)}</b></span>
                         <span>Print/Emb: <b className="text-purple-700">₹{procPerPc.toFixed(2)}</b></span>
-                        <span>Contractor: <b className="text-indigo-700">₹{stitchPerPc.toFixed(2)}</b></span>
+                        <span>Karigar / Unit: <b className="text-indigo-700">₹{stitchPerPc.toFixed(2)}</b></span>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-indigo-200">
                         <span>Total Cost Price / Pc: <b className="text-slate-900">₹{totalCostPerPc.toFixed(2)}</b></span>
@@ -7061,7 +7061,7 @@ export default function ProductionPage() {
                 </div>
                 <div className="rounded-xl p-4 bg-slate-50 border space-y-2 text-xs" style={{ borderColor: '#e5e7eb' }}>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Fabricator / Contractor:</span>
+                    <span className="text-slate-500">Fabricator / Karigar / Unit:</span>
                     <span className="font-black text-slate-900">{printReceiveReceipt.worker_name}</span>
                   </div>
                   <div className="flex justify-between">
@@ -7148,7 +7148,7 @@ export default function ProductionPage() {
                 </div>
                 <div className="rounded-xl p-4 bg-slate-50 border space-y-2 text-xs" style={{ borderColor: '#e5e7eb' }}>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Paid To (Contractor):</span>
+                    <span className="text-slate-500">Paid To (Karigar / Unit):</span>
                     <span className="font-black text-slate-900">{printParchi.worker_name}</span>
                   </div>
                   <div className="flex justify-between">
@@ -7165,7 +7165,7 @@ export default function ProductionPage() {
                   </div>
                 </div>
                 <div className="flex justify-between pt-8 text-[11px] text-slate-500">
-                  <div className="border-t pt-1 px-4" style={{ borderColor: '#cbd5e1' }}>Contractor Signature</div>
+                  <div className="border-t pt-1 px-4" style={{ borderColor: '#cbd5e1' }}>Karigar / Unit Signature</div>
                   <div className="border-t pt-1 px-4" style={{ borderColor: '#cbd5e1' }}>Authorized Signatory</div>
                 </div>
               </div>
@@ -7234,7 +7234,7 @@ export default function ProductionPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Job-Work Rate (₹/pc)</label>
+                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Mfg / Stitching Rate (₹/pc)</label>
                     <input type="number" value={prodJobRate} onChange={(e) => setProdJobRate(e.target.value)} className="w-full px-3 py-2 text-sm font-bold rounded-xl border" style={{ borderColor: '#e5e7eb' }} />
                   </div>
                   <div>
@@ -7276,12 +7276,12 @@ export default function ProductionPage() {
           </div>
         )}
 
-        {/* Add Contractor Modal */}
+        {/* Add Karigar / Unit Modal */}
         {showAddContractorModal && (
           <div className="fixed inset-0 z-[210] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}>
             <div className="w-full max-w-sm rounded-2xl border overflow-hidden bg-white shadow-2xl" style={{ borderColor: '#e5e7eb' }}>
               <div className="px-5 py-4 border-b flex items-center justify-between" style={{ background: '#0a0e1a' }}>
-                <div className="text-sm font-bold text-white">Add Contractor / Process Vendor</div>
+                <div className="text-sm font-bold text-white">Add Karigar / Unit / Process Vendor</div>
                 <button onClick={() => setShowAddContractorModal(false)}><X className="w-4 h-4 text-slate-400 hover:text-white" /></button>
               </div>
               <div className="p-5 space-y-3.5">
@@ -7293,7 +7293,7 @@ export default function ProductionPage() {
                     className="w-full px-3 py-2 text-xs font-bold rounded-xl border bg-white"
                     style={{ borderColor: '#e5e7eb' }}
                   >
-                    <option value="Stitching">Stitching Contractor</option>
+                    <option value="Stitching">Stitching Karigar / Unit</option>
                     <option value="Cutting Master">Cutting Master</option>
                     <option value="Printer">Printer (e.g. Munna)</option>
                     <option value="Embroidery">Embroidery</option>
@@ -7328,7 +7328,7 @@ export default function ProductionPage() {
                     disabled={isSavingContractor}
                     onClick={async () => {
                       if (!newContractorName.trim()) {
-                        showToast('Please enter Contractor Name');
+                        showToast('Please enter Karigar / Unit Name');
                         return;
                       }
                       setIsSavingContractor(true);
@@ -7366,7 +7366,7 @@ export default function ProductionPage() {
                     className="flex-1 py-2.5 rounded-xl text-white text-xs font-bold active:scale-95 transition disabled:opacity-60"
                     style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
                   >
-                    {isSavingContractor ? 'Saving…' : 'Save Contractor'}
+                    {isSavingContractor ? 'Saving…' : 'Save Karigar / Unit'}
                   </button>
                 </div>
               </div>
@@ -7445,7 +7445,7 @@ export default function ProductionPage() {
                       {[
                         { label: 'Can Edit (Products & Masters)', val: usrCanEdit, set: setUsrCanEdit },
                         { label: 'Can Delete (Lots, Products, Payments)', val: usrCanDelete, set: setUsrCanDelete },
-                        { label: 'Can Pay Contractors (Record Payments)', val: usrCanPay, set: setUsrCanPay },
+                        { label: 'Can Pay Karigars / Units (Record Payments)', val: usrCanPay, set: setUsrCanPay },
                       ].map((perm, idx) => (
                         <label key={idx} className="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
                           <span>{perm.label}</span>
@@ -7804,27 +7804,27 @@ export default function ProductionPage() {
             </div>
           </div>
         )}
-        {/* Assign Job-Worker to Cut-Only Lot Modal */}
+        {/* Assign Karigar / Unit to Cut-Only Lot Modal */}
         {assignModalLot && (
           <div className="fixed inset-0 z-[220] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}>
             <div className="w-full max-w-sm rounded-2xl border overflow-hidden bg-white shadow-2xl" style={{ borderColor: '#e5e7eb' }}>
               <div className="px-5 py-4 border-b flex items-center justify-between" style={{ background: '#0a0e1a' }}>
                 <div>
-                  <div className="text-sm font-bold text-white">Assign Job-Worker — Lot #{assignModalLot.lot_no}</div>
+                  <div className="text-sm font-bold text-white">Assign Karigar / Unit — Lot #{assignModalLot.lot_no}</div>
                   <div className="text-[11px] text-amber-300">{assignModalLot.code} · {getGiven(assignModalLot)} pcs</div>
                 </div>
                 <button onClick={() => setAssignModalLot(null)}><X className="w-4 h-4 text-slate-400" /></button>
               </div>
               <form onSubmit={handleAssignJobWorker} className="p-5 space-y-3.5 text-xs">
                 <div>
-                  <label className="font-semibold text-slate-700 mb-1 block">Select Job-Work Contractor</label>
+                  <label className="font-semibold text-slate-700 mb-1 block">Select Job-Work Karigar / Unit</label>
                   {contractors.length === 0 ? (
                     <button
                       type="button"
                       onClick={() => { setAssignModalLot(null); setShowAddContractorModal(true); }}
                       className="w-full px-3 py-2 font-bold rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-left"
                     >
-                      No contractors yet — click to + Add Contractor
+                      No contractors yet — click to + Add Karigar / Unit
                     </button>
                   ) : (
                     <select

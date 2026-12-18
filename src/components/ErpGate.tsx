@@ -11,6 +11,7 @@ import {
   ShieldCheck, 
   KeyRound, 
   Factory, 
+  Layers,
   Truck, 
   Settings, 
   ArrowLeft, 
@@ -121,7 +122,7 @@ export default function ErpGate({
               Production ERP Suite
             </h1>
             <p className="text-xs text-slate-400 max-w-xs mx-auto">
-              Garment Job-Work Lots, Contractors, Day Book, Payments &amp; Product Master
+              Garment Production Lots, Karigars, Line Production, Day Book &amp; Product Master
             </p>
           </div>
 
@@ -336,7 +337,7 @@ export default function ErpGate({
           <div className="flex items-center space-x-2 flex-shrink-0">
             <div className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full ${role === 'owner' ? 'bg-amber-400' : 'bg-emerald-400'} animate-pulse`} />
             <span className="font-extrabold text-slate-200 text-[11px] sm:text-xs">
-              {role === 'owner' ? '👑 OWNER' : role === 'contractor' ? '🧵 CONTRACTOR (VIEW ONLY)' : '👔 MANAGER'}
+              {role === 'owner' ? '👑 OWNER' : role === 'contractor' ? '🧵 KARIGAR (VIEW ONLY)' : '👔 MANAGER'}
             </span>
             <span className="text-slate-500 hidden sm:inline">•</span>
             <span className="text-slate-400 hidden sm:inline">{user?.name}</span>
@@ -347,13 +348,25 @@ export default function ErpGate({
             <Link
               href="/production"
               className={`px-2 sm:px-2.5 py-1 rounded-md font-bold transition flex items-center space-x-1 ${
-                pageTitle.includes('Production') || pageTitle.includes('Job-Work')
+                pageTitle.includes('Production') && !pageTitle.includes('Line')
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
               <Factory className="w-3.5 h-3.5" />
               <span>Production</span>
+            </Link>
+
+            <Link
+              href="/line-production"
+              className={`px-2 sm:px-2.5 py-1 rounded-md font-bold transition flex items-center space-x-1 ${
+                pageTitle.includes('Line')
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Line Prod</span>
             </Link>
 
             <Link

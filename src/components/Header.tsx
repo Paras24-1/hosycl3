@@ -161,7 +161,7 @@ export default function Header() {
           <div className="flex items-center gap-2 flex-shrink-0">
             <a
               href={`https://wa.me/${COMPANY_INFO.whatsappNumber}?text=${encodeURIComponent(
-                'Hello LineStitch Factory! I am a wholesale buyer visiting your digital showroom. Please share your 2026/27 price list and booking details.'
+                'Hello! I am a wholesale buyer visiting your digital showroom. Please share your latest price list and booking details.'
               )}`}
               target="_blank"
               rel="noopener noreferrer"
@@ -253,7 +253,7 @@ export default function Header() {
 
             <div className="pt-2 grid grid-cols-2 gap-2">
               <a
-                href={`https://wa.me/${COMPANY_INFO.whatsappNumber}?text=${encodeURIComponent('Hello LineStitch Factory! I want to inquire about wholesale booking.')}`}
+                href={`https://wa.me/${COMPANY_INFO.whatsappNumber}?text=${encodeURIComponent('Hello! I want to inquire about wholesale booking.')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-white text-sm font-bold"
