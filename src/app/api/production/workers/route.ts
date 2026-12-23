@@ -142,6 +142,54 @@ export async function POST(req: Request) {
   }
 }
 
+export async function PATCH(req: Request) {
+  try {
+    const body = await req.json();
+
+    if (body.type === 'worker') {
+      const workers = await readStore<any[]>(WORKERS_KEY, 'workers.json', []);
+      const idx = workers.findIndex((w: any) => w.id === body.id);
+      if (idx === -1) return NextResponse.json({ success: false, error: 'Karigar / Worker not found' }, { status: 404 });
+      const roleType = body.role !== undefined ? String(body.role).trim() : workers[idx].role;
+      const loc = body.location !== undefined ? String(body.location).trim() : '';
+      const tailorCount = body.tailor_count !== undefined ? Number(body.tailor_count) || 1 : workers[idx].tailor_count;
+      const isStitching = roleType.toLowerCase().includes('stitch') || roleType.toLowerCase().includes('job-work');
+      workers[idx] = {
+        ...workers[idx],
+        name: body.name !== undefined ? String(body.name).trim() : workers[idx].name,
+        role: roleType,
+        tailor_count: tailorCount,
+        phone: body.phone !== undefined ? String(body.phone).trim() : workers[idx].phone,
+        pin: body.pin !== undefined ? String(body.pin).trim() : workers[idx].pin,
+        hindi_name: loc
+          ? (isStitching ? `${tailorCount} Tailors · ${loc}` : `${roleType} · ${loc}`)
+          : workers[idx].hindi_name,
+      };
+      await writeStore(WORKERS_KEY, 'workers.json', workers);
+      return NextResponse.json({ success: true, worker: workers[idx] });
+    }
+
+    if (body.payment_id) {
+      const payments = await readStore<any[]>(PAYMENTS_KEY, 'payments.json', []);
+      const idx = payments.findIndex((p: any) => p.id === body.payment_id);
+      if (idx === -1) return NextResponse.json({ success: false, error: 'Payment not found' }, { status: 404 });
+      payments[idx] = {
+        ...payments[idx],
+        date: body.date || payments[idx].date,
+        amount: body.amount !== undefined ? Number(body.amount) || 0 : payments[idx].amount,
+        mode: body.mode || payments[idx].mode,
+        notes: body.notes !== undefined ? String(body.notes) : payments[idx].notes,
+      };
+      await writeStore(PAYMENTS_KEY, 'payments.json', payments);
+      return NextResponse.json({ success: true, payment: payments[idx] });
+    }
+
+    return NextResponse.json({ success: false, error: 'Invalid PATCH payload' }, { status: 400 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
 export async function DELETE(req: Request) {
   try {
     const { searchParams } = new URL(req.url);

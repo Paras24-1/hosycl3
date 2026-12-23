@@ -637,7 +637,23 @@ export default function ProductionPage() {
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'CUT ONLY' | 'PENDING' | 'PARTIAL' | 'COMPLETE' | 'UNIT-A' | 'UNIT-B' | 'UNIT-C'>('ALL');
+  const [lotProductFilter, setLotProductFilter] = useState<string>('ALL');
+  const [lotWorkerFilter, setLotWorkerFilter] = useState<string>('ALL');
+  const [lotDateFrom, setLotDateFrom] = useState<string>('');
+  const [lotDateTo, setLotDateTo] = useState<string>('');
+  const [lotShortageOnly, setLotShortageOnly] = useState<boolean>(false);
+  const [lotSortBy, setLotSortBy] = useState<'lot_desc' | 'lot_asc' | 'date_desc' | 'date_asc' | 'qty_desc' | 'shortage_desc'>('lot_desc');
   const [groupBy, setGroupBy] = useState<'none' | 'worker' | 'master' | 'factory' | 'status'>('none');
+  const [isCommitting, setIsCommitting] = useState(false);
+  const [selectedFabIds, setSelectedFabIds] = useState<string[]>([]);
+  const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]);
+  const [selectedProdIds, setSelectedProdIds] = useState<string[]>([]);
+  const [isBulkDeletingEntity, setIsBulkDeletingEntity] = useState(false);
+  const [editFabricTarget, setEditFabricTarget] = useState<any | null>(null);
+  const [editVendorTarget, setEditVendorTarget] = useState<any | null>(null);
+  const [editWorkerTarget, setEditWorkerTarget] = useState<any | null>(null);
+  const [editWorkerPayTarget, setEditWorkerPayTarget] = useState<any | null>(null);
+  const [editFabPayTarget, setEditFabPayTarget] = useState<any | null>(null);
 
   // Assign Karigar / Unit to Cut-Only Lot Modal
   const [assignModalLot, setAssignModalLot] = useState<LotRow | null>(null);
@@ -789,6 +805,7 @@ export default function ProductionPage() {
   const [lotRegMonth, setLotRegMonth] = useState('');
   const [lotRegDate, setLotRegDate] = useState('');
   const [salesLedger, setSalesLedger] = useState<any[]>([]);
+  const [salesChallans, setSalesChallans] = useState<any[]>([]);
   const [isSavingLot, setIsSavingLot] = useState(false);
 
   // Payment Modal
@@ -1029,6 +1046,7 @@ export default function ProductionPage() {
       }
       if (salesRes?.success && salesRes.data?.accounting_ledger) {
         setSalesLedger(salesRes.data.accounting_ledger || []);
+        setSalesChallans(salesRes.data.challans || []);
         const cashCollected = (salesRes.data.accounting_ledger || [])
           .filter((t: any) => Number(t.credit) > 0 && t.payment_mode === 'Cash')
           .reduce((s: number, t: any) => s + (Number(t.credit) || 0), 0);
@@ -1580,13 +1598,8 @@ export default function ProductionPage() {
   };
 
   const handleCommitLots = async () => {
-    if (extractedRows.length === 0) return;
-    const existingNos = new Set(lots.map((l) => Number(l.lot_no)));
-    const dupes = extractedRows.filter((r) => existingNos.has(Number(r.lot_no))).map((r) => `#${r.lot_no}`);
-    if (dupes.length > 0) {
-      showToast(`Duplicate Lot # not allowed (${Array.from(new Set(dupes)).join(', ')} already exists)!`);
-      return;
-    }
+    if (extractedRows.length === 0 || isCommitting) return;
+    setIsCommitting(true);
     try {
       const res = await fetch('/api/production/lots', {
         method: 'POST',
@@ -1596,16 +1609,21 @@ export default function ProductionPage() {
       const data = await res.json();
       if (data.success) {
         setCommitSuccess(true);
-        fetchData();
+        showToast(`Committed ${data.count ?? extractedRows.length} lot(s) to Production Lots!`);
+        setExtractedRows([]);
+        await fetchData();
         setTimeout(() => {
           setActiveView('list');
           setCommitSuccess(false);
-        }, 1200);
+        }, 1000);
       } else {
         showToast(data.error || 'Could not import lots');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Commit error:', err);
+      showToast(err?.message || 'Network error while committing lots');
+    } finally {
+      setIsCommitting(false);
     }
   };
 
@@ -2261,31 +2279,46 @@ export default function ProductionPage() {
 
   // Filtering Lots
   const filteredLots = useMemo(() => {
-    return lots.filter((l) => {
-      const q = searchQuery.toLowerCase().trim();
-      const matchesSearch =
-        !q ||
-        String(l.lot_no).includes(q) ||
-        (l.code || '').toLowerCase().includes(q) ||
-        (l.master || '').toLowerCase().includes(q) ||
-        (l.factory || '').toLowerCase().includes(q) ||
-        (l.worker_name || '').toLowerCase().includes(q) ||
-        (l.colour || '').toLowerCase().includes(q);
+    return lots
+      .filter((l) => {
+        const q = searchQuery.toLowerCase().trim();
+        const matchesSearch =
+          !q ||
+          String(l.lot_no).includes(q) ||
+          (l.code || '').toLowerCase().includes(q) ||
+          (l.master || '').toLowerCase().includes(q) ||
+          (l.factory || '').toLowerCase().includes(q) ||
+          (l.worker_name || '').toLowerCase().includes(q) ||
+          (l.colour || '').toLowerCase().includes(q);
 
-      const pending = getPending(l);
-      const recd = getReceived(l);
-      let matchesFilter = true;
-      if (activeFilter === 'CUT ONLY') matchesFilter = isCutOnlyLot(l);
-      else if (activeFilter === 'PENDING') matchesFilter = pending > 0;
-      else if (activeFilter === 'PARTIAL') matchesFilter = recd > 0 && pending > 0;
-      else if (activeFilter === 'COMPLETE') matchesFilter = pending === 0;
-      else if (activeFilter === 'UNIT-A') matchesFilter = l.factory === 'UNIT-A';
-      else if (activeFilter === 'UNIT-B') matchesFilter = l.factory === 'UNIT-B';
-      else if (activeFilter === 'UNIT-C') matchesFilter = l.factory === 'UNIT-C';
+        const pending = getPending(l);
+        const recd = getReceived(l);
+        let matchesFilter = true;
+        if (activeFilter === 'CUT ONLY') matchesFilter = isCutOnlyLot(l);
+        else if (activeFilter === 'PENDING') matchesFilter = pending > 0;
+        else if (activeFilter === 'PARTIAL') matchesFilter = recd > 0 && pending > 0;
+        else if (activeFilter === 'COMPLETE') matchesFilter = pending === 0;
+        else if (activeFilter === 'UNIT-A') matchesFilter = l.factory === 'UNIT-A';
+        else if (activeFilter === 'UNIT-B') matchesFilter = l.factory === 'UNIT-B';
+        else if (activeFilter === 'UNIT-C') matchesFilter = l.factory === 'UNIT-C';
 
-      return matchesSearch && matchesFilter;
-    });
-  }, [lots, searchQuery, activeFilter]);
+        if (lotProductFilter !== 'ALL' && (l.code || '').toUpperCase() !== lotProductFilter) return false;
+        if (lotWorkerFilter !== 'ALL' && l.worker_id !== lotWorkerFilter && (l.worker_name || '') !== lotWorkerFilter) return false;
+        if (lotDateFrom && (l.date || '') < lotDateFrom) return false;
+        if (lotDateTo && (l.date || '') > lotDateTo) return false;
+        if (lotShortageOnly && (Number(l.shortage_qty) || 0) <= 0) return false;
+
+        return matchesSearch && matchesFilter;
+      })
+      .sort((a, b) => {
+        if (lotSortBy === 'lot_asc') return (Number(a.lot_no) || 0) - (Number(b.lot_no) || 0);
+        if (lotSortBy === 'date_desc') return (b.date || '').localeCompare(a.date || '');
+        if (lotSortBy === 'date_asc') return (a.date || '').localeCompare(b.date || '');
+        if (lotSortBy === 'qty_desc') return (Number(b.given_qty ?? b.pieces) || 0) - (Number(a.given_qty ?? a.pieces) || 0);
+        if (lotSortBy === 'shortage_desc') return (Number(b.shortage_qty) || 0) - (Number(a.shortage_qty) || 0);
+        return (Number(b.lot_no) || 0) - (Number(a.lot_no) || 0);
+      });
+  }, [lots, searchQuery, activeFilter, lotProductFilter, lotWorkerFilter, lotDateFrom, lotDateTo, lotShortageOnly, lotSortBy]);
 
   const groupedLots = useMemo(() => {
     if (groupBy === 'none') return { 'All Production Lots': filteredLots };
@@ -3018,6 +3051,67 @@ export default function ProductionPage() {
                   <option value="status">Group by Stage</option>
                   <option value="factory">Group by Unit</option>
                 </select>
+                <select
+                  value={lotProductFilter}
+                  onChange={(e) => setLotProductFilter(e.target.value)}
+                  className="text-xs px-3 py-2 rounded-xl border outline-none bg-white text-slate-700 font-semibold max-w-[150px]"
+                  style={{ borderColor: '#e5e7eb' }}
+                >
+                  <option value="ALL">All Styles</option>
+                  {Array.from(new Set(lots.map((l) => (l.code || '').toUpperCase()).filter(Boolean))).sort().map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <select
+                  value={lotWorkerFilter}
+                  onChange={(e) => setLotWorkerFilter(e.target.value)}
+                  className="text-xs px-3 py-2 rounded-xl border outline-none bg-white text-slate-700 font-semibold max-w-[160px]"
+                  style={{ borderColor: '#e5e7eb' }}
+                >
+                  <option value="ALL">All Karigars</option>
+                  {contractors.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-1">
+                  <input type="date" value={lotDateFrom} onChange={(e) => setLotDateFrom(e.target.value)} title="From Date" className="text-xs px-2 py-1.5 rounded-xl border bg-white" style={{ borderColor: '#e5e7eb' }} />
+                  <span className="text-slate-400 text-xs">–</span>
+                  <input type="date" value={lotDateTo} onChange={(e) => setLotDateTo(e.target.value)} title="To Date" className="text-xs px-2 py-1.5 rounded-xl border bg-white" style={{ borderColor: '#e5e7eb' }} />
+                </div>
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-white text-xs font-bold text-slate-700 cursor-pointer" style={{ borderColor: '#e5e7eb' }}>
+                  <input type="checkbox" checked={lotShortageOnly} onChange={(e) => setLotShortageOnly(e.target.checked)} className="accent-rose-600" />
+                  Shortage Only
+                </label>
+                <select
+                  value={lotSortBy}
+                  onChange={(e) => setLotSortBy(e.target.value as any)}
+                  className="text-xs px-3 py-2 rounded-xl border outline-none bg-white text-slate-700 font-semibold"
+                  style={{ borderColor: '#e5e7eb' }}
+                >
+                  <option value="lot_desc">Lot # High → Low</option>
+                  <option value="lot_asc">Lot # Low → High</option>
+                  <option value="date_desc">Date Newest</option>
+                  <option value="date_asc">Date Oldest</option>
+                  <option value="qty_desc">Highest Qty</option>
+                  <option value="shortage_desc">Highest Shortage</option>
+                </select>
+                {(activeFilter !== 'ALL' || lotProductFilter !== 'ALL' || lotWorkerFilter !== 'ALL' || lotDateFrom || lotDateTo || lotShortageOnly || searchQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFilter('ALL');
+                      setLotProductFilter('ALL');
+                      setLotWorkerFilter('ALL');
+                      setLotDateFrom('');
+                      setLotDateTo('');
+                      setLotShortageOnly(false);
+                      setSearchQuery('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-100"
+                  >
+                    Clear Filters
+                  </button>
+                )}
                 <button
                   onClick={() =>
                     downloadCsv(
@@ -3450,6 +3544,104 @@ export default function ProductionPage() {
                     </table>
                   </div>
                 </div>
+
+                {/* Incoming Stock from Active Lots */}
+                {(() => {
+                  const incomingLots = lots.filter((l) => getPending(l) > 0);
+                  const totalIncomingPcs = incomingLots.reduce((s, l) => s + getPending(l), 0);
+                  const stockOutRows = salesChallans.flatMap((ch: any) =>
+                    (Array.isArray(ch.items) ? ch.items : []).map((it: any, idx: number) => ({
+                      key: `${ch.id}-${idx}`,
+                      date: ch.date || '',
+                      challan_no: ch.challan_no || ch.id,
+                      party_name: ch.party_name || 'Party',
+                      code: it.code || it.style || '—',
+                      qty: Number(it.qty || it.pcs) || 0,
+                      rate: Number(it.rate) || 0,
+                      amount: Number(it.amount) || (Number(it.qty || it.pcs) || 0) * (Number(it.rate) || 0),
+                    }))
+                  );
+                  return (
+                    <>
+                      <div className="rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
+                        <div className="px-5 py-4 border-b bg-sky-50/70 flex flex-wrap items-center justify-between gap-2" style={{ borderColor: '#bae6fd' }}>
+                          <div>
+                            <div className="text-sm font-bold text-sky-950">Incoming Stock from Production Lots ({incomingLots.length})</div>
+                            <div className="text-xs text-sky-700">Pending pieces expected from active lots in production</div>
+                          </div>
+                          <span className="text-xs font-black text-sky-700">+{totalIncomingPcs.toLocaleString('en-IN')} pcs incoming</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr style={{ background: '#f9fafb' }}>
+                                {['Lot #', 'Date', 'Design Code', 'Size', 'Karigar / Unit', 'Given', 'Received', 'Incoming Pending'].map((h) => (
+                                  <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {incomingLots.length === 0 ? (
+                                <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">No incoming stock — all lots are received.</td></tr>
+                              ) : (
+                                incomingLots.map((l) => (
+                                  <tr key={l.lot_no} className="hover:bg-sky-50/30">
+                                    <td className="px-4 py-2.5 font-mono font-bold text-indigo-700">Lot #{l.lot_no}</td>
+                                    <td className="px-4 py-2.5 text-slate-500">{l.date}</td>
+                                    <td className="px-4 py-2.5 font-mono font-bold text-slate-900">{l.code}</td>
+                                    <td className="px-4 py-2.5 text-slate-600">{l.size}</td>
+                                    <td className="px-4 py-2.5 font-semibold text-slate-800">{l.worker_name || 'Unassigned'}</td>
+                                    <td className="px-4 py-2.5">{l.given_qty ?? l.pieces}</td>
+                                    <td className="px-4 py-2.5 text-emerald-600 font-semibold">{getReceived(l)}</td>
+                                    <td className="px-4 py-2.5 font-black text-sky-700">+{getPending(l)} pcs</td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
+                        <div className="px-5 py-4 border-b bg-rose-50/70 flex flex-wrap items-center justify-between gap-2" style={{ borderColor: '#fecdd3' }}>
+                          <div>
+                            <div className="text-sm font-bold text-rose-950">Stock Out Entries — Sales &amp; Dispatches ({stockOutRows.length})</div>
+                            <div className="text-xs text-rose-700">Garments dispatched to buyers / parties</div>
+                          </div>
+                          <span className="text-xs font-black text-rose-700">-{stockOutRows.reduce((s, r) => s + r.qty, 0).toLocaleString('en-IN')} pcs out</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr style={{ background: '#f9fafb' }}>
+                                {['Date', 'Challan #', 'Party', 'Product / Code', 'Qty Out', 'Rate', 'Amount'].map((h) => (
+                                  <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {stockOutRows.length === 0 ? (
+                                <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">No stock out entries yet (dispatched challans will appear here).</td></tr>
+                              ) : (
+                                stockOutRows.map((r) => (
+                                  <tr key={r.key} className="hover:bg-rose-50/20">
+                                    <td className="px-4 py-2.5 text-slate-500">{r.date || '—'}</td>
+                                    <td className="px-4 py-2.5 font-mono font-bold text-indigo-700">{r.challan_no}</td>
+                                    <td className="px-4 py-2.5 font-bold text-slate-900">{r.party_name}</td>
+                                    <td className="px-4 py-2.5 font-mono font-semibold text-slate-700">{r.code}</td>
+                                    <td className="px-4 py-2.5 font-black text-rose-600">-{r.qty} pcs</td>
+                                    <td className="px-4 py-2.5 text-slate-600">₹{r.rate.toLocaleString('en-IN')}</td>
+                                    <td className="px-4 py-2.5 font-bold">₹{r.amount.toLocaleString('en-IN')}</td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             );
           })()}
@@ -3555,7 +3747,7 @@ export default function ProductionPage() {
                 </div>
 
                 <div className="lg:col-span-3 flex flex-col gap-4">
-                  <div className="rounded-2xl p-4 border flex items-center gap-3 bg-white" style={{ borderColor: '#e5e7eb' }}>
+                  <div className="rounded-2xl p-4 border flex flex-wrap items-center gap-3 bg-white" style={{ borderColor: '#e5e7eb' }}>
                     <button onClick={() => runOCR(registerImage)} disabled={isScanning} className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm text-white" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
                       <Sparkles className="w-4 h-4" />
                       {isScanning ? 'Scanning…' : 'Run AI Scan'}
@@ -3563,33 +3755,159 @@ export default function ProductionPage() {
                     {ocrSuccess && extractedRows.length > 0 && (
                       <>
                         <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">{extractedRows.length} rows extracted</span>
-                        <button onClick={handleCommitLots} className="ml-auto flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm text-white bg-emerald-500">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const maxNo = extractedRows.reduce((m, r) => Math.max(m, Number(r.lot_no) || 0), 0);
+                            const sample = extractedRows[0];
+                            setExtractedRows((prev) => [
+                              ...prev,
+                              {
+                                ...sample,
+                                lot_no: maxNo > 0 ? maxNo + 1 : prev.length + 1,
+                                pieces: 0,
+                                wage_earned: 0,
+                              },
+                            ]);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
+                        >
+                          + Add Row
+                        </button>
+                        <button onClick={handleCommitLots} disabled={isCommitting} className="ml-auto flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm text-white bg-emerald-500 disabled:opacity-60">
                           <Check className="w-4 h-4" />
-                          {commitSuccess ? 'Saved!' : 'Commit to Job-Work ERP'}
+                          {isCommitting ? 'Committing…' : commitSuccess ? 'Saved!' : 'Commit to Job-Work ERP'}
                         </button>
                       </>
                     )}
                   </div>
 
                   <div className="flex-1 rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
+                    <div className="px-4 py-2.5 border-b bg-slate-50 text-[11px] font-bold text-slate-600">
+                      AI-Extracted Rows (Click any cell to edit before committing)
+                    </div>
                     <div className="overflow-auto max-h-[calc(100vh-380px)]">
                       <table className="w-full text-xs">
                         <thead>
                           <tr style={{ background: '#f9fafb' }}>
-                            {['Lot#', 'Karigar / Unit', 'Code', 'Given Pcs', 'Rate', 'Amount'].map((h) => (
-                              <th key={h} className="px-3 py-2.5 text-left font-semibold uppercase tracking-wider text-slate-500" style={{ fontSize: 10 }}>{h}</th>
+                            {['Lot#', 'Karigar / Unit', 'Code', 'Colour', 'Size', 'Given Pcs', 'Rate (₹)', 'Amount', ''].map((h) => (
+                              <th key={h} className="px-2.5 py-2.5 text-left font-semibold uppercase tracking-wider text-slate-500" style={{ fontSize: 10 }}>{h}</th>
                             ))}
                           </tr>
                         </thead>
                         <tbody>
                           {extractedRows.map((row, i) => (
                             <tr key={i} className="border-t" style={{ borderColor: '#f3f4f6' }}>
-                              <td className="px-3 py-2 font-mono font-bold">#{row.lot_no}</td>
-                              <td className="px-3 py-2 font-medium">{row.worker_name}</td>
-                              <td className="px-3 py-2 font-mono text-indigo-600">{row.code}</td>
-                              <td className="px-3 py-2 font-bold">{row.pieces}</td>
-                              <td className="px-3 py-2">₹{row.stitching_rate}</td>
-                              <td className="px-3 py-2 font-bold text-emerald-600">₹{row.wage_earned}</td>
+                              <td className="px-2 py-2">
+                                <input
+                                  type="number"
+                                  value={row.lot_no || ''}
+                                  onChange={(e) => {
+                                    const v = Number(e.target.value) || 0;
+                                    setExtractedRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, lot_no: v, challan_no: v } : r)));
+                                  }}
+                                  className="w-16 px-2 py-1 rounded-lg border font-mono font-bold"
+                                />
+                              </td>
+                              <td className="px-2 py-2">
+                                <select
+                                  value={row.worker_id || ''}
+                                  onChange={(e) => {
+                                    const w = contractors.find((x) => x.id === e.target.value);
+                                    setExtractedRows((prev) =>
+                                      prev.map((r, idx) =>
+                                        idx === i
+                                          ? {
+                                              ...r,
+                                              worker_id: e.target.value,
+                                              worker_name: w ? w.name : r.worker_name,
+                                              worker_hindi: w ? w.hindi_name : r.worker_hindi,
+                                            }
+                                          : r
+                                      )
+                                    );
+                                  }}
+                                  className="w-32 px-2 py-1 rounded-lg border bg-white font-medium"
+                                >
+                                  <option value="">{row.worker_name ? `OCR: ${row.worker_name}` : '— Unassigned —'}</option>
+                                  {contractors.map((w) => (
+                                    <option key={w.id} value={w.id}>{w.name}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="px-2 py-2">
+                                <input
+                                  value={row.code || ''}
+                                  onChange={(e) => {
+                                    const v = e.target.value;
+                                    setExtractedRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, code: v } : r)));
+                                  }}
+                                  className="w-24 px-2 py-1 rounded-lg border font-mono text-indigo-600 font-bold"
+                                />
+                              </td>
+                              <td className="px-2 py-2">
+                                <input
+                                  value={row.colour || ''}
+                                  onChange={(e) => {
+                                    const v = e.target.value;
+                                    setExtractedRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, colour: v } : r)));
+                                  }}
+                                  className="w-20 px-2 py-1 rounded-lg border"
+                                />
+                              </td>
+                              <td className="px-2 py-2">
+                                <input
+                                  value={row.size || ''}
+                                  onChange={(e) => {
+                                    const v = e.target.value;
+                                    setExtractedRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, size: v } : r)));
+                                  }}
+                                  className="w-20 px-2 py-1 rounded-lg border"
+                                />
+                              </td>
+                              <td className="px-2 py-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={row.pieces}
+                                  onChange={(e) => {
+                                    const val = Math.max(0, Number(e.target.value) || 0);
+                                    setExtractedRows((prev) =>
+                                      prev.map((r, idx) =>
+                                        idx === i ? { ...r, pieces: val, given_qty: val, wage_earned: val * (Number(r.stitching_rate) || 0) } : r
+                                      )
+                                    );
+                                  }}
+                                  className="w-16 px-2 py-1 rounded-lg border font-bold"
+                                />
+                              </td>
+                              <td className="px-2 py-2">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={row.stitching_rate}
+                                  onChange={(e) => {
+                                    const val = Number(e.target.value) || 0;
+                                    setExtractedRows((prev) =>
+                                      prev.map((r, idx) =>
+                                        idx === i ? { ...r, stitching_rate: val, wage_earned: val * (Number(r.pieces) || 0) } : r
+                                      )
+                                    );
+                                  }}
+                                  className="w-16 px-2 py-1 rounded-lg border font-bold"
+                                />
+                              </td>
+                              <td className="px-2 py-2 font-bold text-emerald-600">₹{row.wage_earned}</td>
+                              <td className="px-2 py-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setExtractedRows((prev) => prev.filter((_, idx) => idx !== i))}
+                                  title="Remove Row"
+                                  className="px-1.5 py-0.5 text-rose-500 hover:bg-rose-50 rounded font-black"
+                                >
+                                  ×
+                                </button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -3682,6 +4000,53 @@ export default function ProductionPage() {
                 </div>
               )}
 
+              {contractors.length > 0 && canDelete && (
+                <div className="rounded-2xl border bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: '#e5e7eb' }}>
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={contractors.length > 0 && selectedWorkerIds.length === contractors.length}
+                      onChange={() => setSelectedWorkerIds(selectedWorkerIds.length === contractors.length ? [] : contractors.map((c) => c.id))}
+                      className="w-3.5 h-3.5 accent-indigo-600"
+                    />
+                    Select All Karigars ({contractors.length})
+                  </label>
+                  {selectedWorkerIds.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-rose-700">{selectedWorkerIds.length} selected</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedWorkerIds([])}
+                        className="px-2.5 py-1 rounded-lg border text-slate-600 font-semibold"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBulkDeletingEntity}
+                        onClick={async () => {
+                          if (!window.confirm(`Delete ${selectedWorkerIds.length} selected karigar(s)?`)) return;
+                          setIsBulkDeletingEntity(true);
+                          try {
+                            for (const id of selectedWorkerIds) {
+                              await fetch(`/api/production/workers?contractor_id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+                            }
+                            showToast(`Deleted ${selectedWorkerIds.length} karigar(s)`);
+                            setSelectedWorkerIds([]);
+                            await fetchData();
+                          } finally {
+                            setIsBulkDeletingEntity(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold disabled:opacity-60"
+                      >
+                        {isBulkDeletingEntity ? 'Deleting…' : `Delete Selected (${selectedWorkerIds.length})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {contractors.length === 0 ? (
                 <div className="rounded-2xl border p-12 bg-white text-center space-y-3" style={{ borderColor: '#e5e7eb' }}>
                   <Users className="w-10 h-10 text-indigo-400 mx-auto" />
@@ -3715,6 +4080,14 @@ export default function ProductionPage() {
                       }}
                     >
                       <div className="flex items-center gap-3">
+                        {!isContractor && canDelete && (
+                          <input
+                            type="checkbox"
+                            checked={selectedWorkerIds.includes(c.id)}
+                            onChange={() => setSelectedWorkerIds((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+                            className="w-3.5 h-3.5 accent-indigo-600 shrink-0"
+                          />
+                        )}
                         <div className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-black text-white flex-shrink-0" style={{ background: `hsl(${(i * 37) % 360},65%,50%)` }}>
                           {c.name.charAt(0)}
                         </div>
@@ -3794,6 +4167,26 @@ export default function ProductionPage() {
                             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}
                           >
                             <CreditCard className="w-3 h-3 inline mr-1" />Pay
+                          </button>
+                        )}
+                        {canEdit && !isContractor && (
+                          <button
+                            onClick={() =>
+                              setEditWorkerTarget({
+                                id: c.id,
+                                name: c.name || '',
+                                role: c.role || 'Stitching',
+                                tailor_count: String(c.tailor_count ?? 8),
+                                phone: c.phone || '',
+                                pin: c.pin || '',
+                                location: (c.hindi_name || '').split('·')[1]?.trim() || 'Ludhiana',
+                              })
+                            }
+                            title="Edit Karigar / Unit"
+                            className="px-2.5 py-1.5 rounded-xl border text-indigo-600 hover:bg-indigo-50"
+                            style={{ borderColor: '#c7d2fe' }}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
                         )}
                         {canDelete && (
@@ -3975,6 +4368,25 @@ export default function ProductionPage() {
                                   >
                                     <Printer className="w-3 h-3" /> Print Parchi
                                   </button>
+                                  {canEdit && (
+                                    <button
+                                      onClick={() =>
+                                        setEditWorkerPayTarget({
+                                          payment_id: p.id,
+                                          worker_name: p.worker_name,
+                                          date: p.date || '',
+                                          amount: String(p.amount || 0),
+                                          mode: p.mode || 'Cash',
+                                          notes: p.notes || '',
+                                        })
+                                      }
+                                      title="Edit Payment"
+                                      className="p-1.5 rounded-xl border text-indigo-600 hover:bg-indigo-50"
+                                      style={{ borderColor: '#c7d2fe' }}
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                   {canDelete && (
                                     <button
                                       onClick={() => handleDeletePayment(p.id)}
@@ -4163,6 +4575,48 @@ export default function ProductionPage() {
               </div>
 
               {/* Fabric Sub-Tabs */}
+              {fabrics.length > 0 && canDelete && (
+                <div className="rounded-2xl border bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: '#e5e7eb' }}>
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={fabrics.length > 0 && selectedFabIds.length === fabrics.length}
+                      onChange={() => setSelectedFabIds(selectedFabIds.length === fabrics.length ? [] : fabrics.map((f) => f.id))}
+                      className="w-3.5 h-3.5 accent-indigo-600"
+                    />
+                    Select All Fabric Batches ({fabrics.length})
+                  </label>
+                  {selectedFabIds.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-rose-700">{selectedFabIds.length} selected</span>
+                      <button type="button" onClick={() => setSelectedFabIds([])} className="px-2.5 py-1 rounded-lg border text-slate-600 font-semibold">
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBulkDeletingEntity}
+                        onClick={async () => {
+                          if (!window.confirm(`Delete ${selectedFabIds.length} selected fabric batch(es)?`)) return;
+                          setIsBulkDeletingEntity(true);
+                          try {
+                            for (const id of selectedFabIds) {
+                              await fetch(`/api/production/fabric?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+                            }
+                            showToast(`Deleted ${selectedFabIds.length} fabric batch(es)`);
+                            setSelectedFabIds([]);
+                            await fetchData();
+                          } finally {
+                            setIsBulkDeletingEntity(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold disabled:opacity-60"
+                      >
+                        {isBulkDeletingEntity ? 'Deleting…' : `Delete Selected (${selectedFabIds.length})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2 border-b pb-3" style={{ borderColor: '#e5e7eb' }}>
                 {[
                   { id: 'all' as const, label: `All Batches (${fabrics.length})` },
@@ -4400,6 +4854,26 @@ export default function ProductionPage() {
                                         className="px-2 py-1 rounded-lg text-[10px] font-bold text-white bg-indigo-600 hover:bg-indigo-700"
                                       >
                                         Pay / GR
+                                      </button>
+                                    )}
+                                    {canEdit && (
+                                      <button
+                                        onClick={() =>
+                                          setEditFabricTarget({
+                                            id: f.id,
+                                            date: f.date || '',
+                                            supplier: f.supplier || '',
+                                            fabric_name: f.fabric_name || '',
+                                            unit: f.unit || 'mtr',
+                                            purchased_mtr: String(f.purchased_mtr || 0),
+                                            rate_per_mtr: String(f.rate_per_mtr || 0),
+                                            notes: f.notes || '',
+                                          })
+                                        }
+                                        title="Edit Fabric"
+                                        className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
                                       </button>
                                     )}
                                     {canDelete && (
@@ -4763,6 +5237,19 @@ export default function ProductionPage() {
                                       Pay / GR
                                     </button>
                                   ) : null}
+                                  {canEdit && (() => {
+                                    const fv = fabricVendors.find((x) => x.name.trim().toLowerCase() === v.name.trim().toLowerCase());
+                                    if (!fv) return null;
+                                    return (
+                                      <button
+                                        onClick={() => setEditVendorTarget({ id: fv.id, name: fv.name, phone: fv.phone || '', location: fv.location || '' })}
+                                        title="Edit Vendor"
+                                        className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
                               </td>
                             </tr>
@@ -4795,6 +5282,14 @@ export default function ProductionPage() {
                         <div className="flex items-start justify-between">
                           <div>
                             <div className="flex items-center gap-2">
+                              {canDelete && (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFabIds.includes(f.id)}
+                                  onChange={() => setSelectedFabIds((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]))}
+                                  className="w-3.5 h-3.5 accent-indigo-600"
+                                />
+                              )}
                               <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 text-white">{f.id}</span>
                               <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">{u}</span>
                               <span className="text-xs text-slate-400">{f.date}</span>
@@ -4870,6 +5365,25 @@ export default function ProductionPage() {
                               <CreditCard className="w-3 h-3 inline mr-1" /> Pay Supplier
                             </button>
                           )}
+                          {canEdit && (
+                            <button
+                              onClick={() =>
+                                setEditFabricTarget({
+                                  id: f.id,
+                                  date: f.date || '',
+                                  supplier: f.supplier || '',
+                                  fabric_name: f.fabric_name || '',
+                                  unit: f.unit || 'mtr',
+                                  purchased_mtr: String(f.purchased_mtr || 0),
+                                  rate_per_mtr: String(f.rate_per_mtr || 0),
+                                  notes: f.notes || '',
+                                })
+                              }
+                              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                            >
+                              <Edit3 className="w-3 h-3" /> Edit
+                            </button>
+                          )}
                           {canDelete && (
                             <button onClick={() => handleDeleteFabric(f.id, f.fabric_name)} className="ml-auto text-[11px] font-semibold text-rose-500 hover:text-rose-700 flex items-center gap-1">
                               <Trash2 className="w-3 h-3" /> Delete Batch
@@ -4935,15 +5449,36 @@ export default function ProductionPage() {
                             <td className="px-4 py-3 text-slate-600">{p.notes}</td>
                             <td className="px-4 py-3 font-black text-emerald-600">₹{Number(p.amount).toLocaleString('en-IN')}</td>
                             <td className="px-4 py-3">
-                              {canDelete && (
-                                <button
-                                  onClick={() => handleDeleteFabricPayment(p.id)}
-                                  className="p-1.5 rounded-xl border text-rose-500 hover:bg-rose-50"
-                                  style={{ borderColor: '#fecdd3' }}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
+                              <div className="flex items-center gap-1.5">
+                                {canEdit && (
+                                  <button
+                                    onClick={() =>
+                                      setEditFabPayTarget({
+                                        id: p.id,
+                                        fabric_name: p.fabric_name,
+                                        date: p.date || '',
+                                        amount: String(p.amount || 0),
+                                        mode: p.mode || 'Cash',
+                                        notes: p.notes || '',
+                                      })
+                                    }
+                                    title="Edit Vendor Payment"
+                                    className="p-1.5 rounded-xl border text-indigo-600 hover:bg-indigo-50"
+                                    style={{ borderColor: '#c7d2fe' }}
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => handleDeleteFabricPayment(p.id)}
+                                    className="p-1.5 rounded-xl border text-rose-500 hover:bg-rose-50"
+                                    style={{ borderColor: '#fecdd3' }}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -5115,6 +5650,104 @@ export default function ProductionPage() {
                     </table>
                   </div>
                 </div>
+
+                {/* Incoming Stock from Active Lots */}
+                {(() => {
+                  const incomingLots = lots.filter((l) => getPending(l) > 0);
+                  const totalIncomingPcs = incomingLots.reduce((s, l) => s + getPending(l), 0);
+                  const stockOutRows = salesChallans.flatMap((ch: any) =>
+                    (Array.isArray(ch.items) ? ch.items : []).map((it: any, idx: number) => ({
+                      key: `${ch.id}-${idx}`,
+                      date: ch.date || '',
+                      challan_no: ch.challan_no || ch.id,
+                      party_name: ch.party_name || 'Party',
+                      code: it.code || it.style || '—',
+                      qty: Number(it.qty || it.pcs) || 0,
+                      rate: Number(it.rate) || 0,
+                      amount: Number(it.amount) || (Number(it.qty || it.pcs) || 0) * (Number(it.rate) || 0),
+                    }))
+                  );
+                  return (
+                    <>
+                      <div className="rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
+                        <div className="px-5 py-4 border-b bg-sky-50/70 flex flex-wrap items-center justify-between gap-2" style={{ borderColor: '#bae6fd' }}>
+                          <div>
+                            <div className="text-sm font-bold text-sky-950">Incoming Stock from Production Lots ({incomingLots.length})</div>
+                            <div className="text-xs text-sky-700">Pending pieces expected from active lots in production</div>
+                          </div>
+                          <span className="text-xs font-black text-sky-700">+{totalIncomingPcs.toLocaleString('en-IN')} pcs incoming</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr style={{ background: '#f9fafb' }}>
+                                {['Lot #', 'Date', 'Design Code', 'Size', 'Karigar / Unit', 'Given', 'Received', 'Incoming Pending'].map((h) => (
+                                  <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {incomingLots.length === 0 ? (
+                                <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">No incoming stock — all lots are received.</td></tr>
+                              ) : (
+                                incomingLots.map((l) => (
+                                  <tr key={l.lot_no} className="hover:bg-sky-50/30">
+                                    <td className="px-4 py-2.5 font-mono font-bold text-indigo-700">Lot #{l.lot_no}</td>
+                                    <td className="px-4 py-2.5 text-slate-500">{l.date}</td>
+                                    <td className="px-4 py-2.5 font-mono font-bold text-slate-900">{l.code}</td>
+                                    <td className="px-4 py-2.5 text-slate-600">{l.size}</td>
+                                    <td className="px-4 py-2.5 font-semibold text-slate-800">{l.worker_name || 'Unassigned'}</td>
+                                    <td className="px-4 py-2.5">{l.given_qty ?? l.pieces}</td>
+                                    <td className="px-4 py-2.5 text-emerald-600 font-semibold">{getReceived(l)}</td>
+                                    <td className="px-4 py-2.5 font-black text-sky-700">+{getPending(l)} pcs</td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border overflow-hidden bg-white" style={{ borderColor: '#e5e7eb' }}>
+                        <div className="px-5 py-4 border-b bg-rose-50/70 flex flex-wrap items-center justify-between gap-2" style={{ borderColor: '#fecdd3' }}>
+                          <div>
+                            <div className="text-sm font-bold text-rose-950">Stock Out Entries — Sales &amp; Dispatches ({stockOutRows.length})</div>
+                            <div className="text-xs text-rose-700">Garments dispatched to buyers / parties</div>
+                          </div>
+                          <span className="text-xs font-black text-rose-700">-{stockOutRows.reduce((s, r) => s + r.qty, 0).toLocaleString('en-IN')} pcs out</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr style={{ background: '#f9fafb' }}>
+                                {['Date', 'Challan #', 'Party', 'Product / Code', 'Qty Out', 'Rate', 'Amount'].map((h) => (
+                                  <th key={h} className="px-4 py-3 text-left font-semibold text-slate-500 uppercase tracking-wider" style={{ fontSize: 10 }}>{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {stockOutRows.length === 0 ? (
+                                <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">No stock out entries yet (dispatched challans will appear here).</td></tr>
+                              ) : (
+                                stockOutRows.map((r) => (
+                                  <tr key={r.key} className="hover:bg-rose-50/20">
+                                    <td className="px-4 py-2.5 text-slate-500">{r.date || '—'}</td>
+                                    <td className="px-4 py-2.5 font-mono font-bold text-indigo-700">{r.challan_no}</td>
+                                    <td className="px-4 py-2.5 font-bold text-slate-900">{r.party_name}</td>
+                                    <td className="px-4 py-2.5 font-mono font-semibold text-slate-700">{r.code}</td>
+                                    <td className="px-4 py-2.5 font-black text-rose-600">-{r.qty} pcs</td>
+                                    <td className="px-4 py-2.5 text-slate-600">₹{r.rate.toLocaleString('en-IN')}</td>
+                                    <td className="px-4 py-2.5 font-bold">₹{r.amount.toLocaleString('en-IN')}</td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             );
           })()}
@@ -5175,6 +5808,49 @@ export default function ProductionPage() {
                 </div>
               </div>
 
+              {customProducts.length > 0 && canDelete && (
+                <div className="rounded-2xl border bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: '#e5e7eb' }}>
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={customProducts.length > 0 && selectedProdIds.length === customProducts.length}
+                      onChange={() => setSelectedProdIds(selectedProdIds.length === customProducts.length ? [] : customProducts.map((p) => p.id))}
+                      className="w-3.5 h-3.5 accent-indigo-600"
+                    />
+                    Select All Products ({customProducts.length})
+                  </label>
+                  {selectedProdIds.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-rose-700">{selectedProdIds.length} selected</span>
+                      <button type="button" onClick={() => setSelectedProdIds([])} className="px-2.5 py-1 rounded-lg border text-slate-600 font-semibold">
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBulkDeletingEntity}
+                        onClick={async () => {
+                          if (!window.confirm(`Delete ${selectedProdIds.length} selected product(s)?`)) return;
+                          setIsBulkDeletingEntity(true);
+                          try {
+                            for (const id of selectedProdIds) {
+                              await fetch(`/api/production/products?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+                            }
+                            showToast(`Deleted ${selectedProdIds.length} product(s)`);
+                            setSelectedProdIds([]);
+                            await fetchData();
+                          } finally {
+                            setIsBulkDeletingEntity(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold disabled:opacity-60"
+                      >
+                        {isBulkDeletingEntity ? 'Deleting…' : `Delete Selected (${selectedProdIds.length})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {customProducts.length === 0 ? (
                 <div className="rounded-2xl border p-12 bg-white text-center space-y-3" style={{ borderColor: '#e5e7eb' }}>
                   <Shirt className="w-10 h-10 text-indigo-400 mx-auto" />
@@ -5205,6 +5881,14 @@ export default function ProductionPage() {
                           <span className="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900/80 text-white">
                             {p.category} · {p.gsm}
                           </span>
+                          {canDelete && (
+                            <input
+                              type="checkbox"
+                              checked={selectedProdIds.includes(p.id)}
+                              onChange={() => setSelectedProdIds((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))}
+                              className="absolute top-2.5 right-2.5 w-4 h-4 accent-indigo-600 cursor-pointer"
+                            />
+                          )}
                         </div>
                       <div className="p-4 flex-1 flex flex-col gap-2">
                         <div>
@@ -7818,7 +8502,54 @@ export default function ProductionPage() {
               <form onSubmit={handleAssignJobWorker} className="p-5 space-y-3.5 text-xs">
                 <div>
                   <label className="font-semibold text-slate-700 mb-1 block">Select Job-Work Karigar / Unit</label>
-                  {contractors.length === 0 ? (
+                  {contractors.length > 0 && canDelete && (
+                <div className="rounded-2xl border bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: '#e5e7eb' }}>
+                  <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={contractors.length > 0 && selectedWorkerIds.length === contractors.length}
+                      onChange={() => setSelectedWorkerIds(selectedWorkerIds.length === contractors.length ? [] : contractors.map((c) => c.id))}
+                      className="w-3.5 h-3.5 accent-indigo-600"
+                    />
+                    Select All Karigars ({contractors.length})
+                  </label>
+                  {selectedWorkerIds.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-rose-700">{selectedWorkerIds.length} selected</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedWorkerIds([])}
+                        className="px-2.5 py-1 rounded-lg border text-slate-600 font-semibold"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBulkDeletingEntity}
+                        onClick={async () => {
+                          if (!window.confirm(`Delete ${selectedWorkerIds.length} selected karigar(s)?`)) return;
+                          setIsBulkDeletingEntity(true);
+                          try {
+                            for (const id of selectedWorkerIds) {
+                              await fetch(`/api/production/workers?contractor_id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+                            }
+                            showToast(`Deleted ${selectedWorkerIds.length} karigar(s)`);
+                            setSelectedWorkerIds([]);
+                            await fetchData();
+                          } finally {
+                            setIsBulkDeletingEntity(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold disabled:opacity-60"
+                      >
+                        {isBulkDeletingEntity ? 'Deleting…' : `Delete Selected (${selectedWorkerIds.length})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {contractors.length === 0 ? (
                     <button
                       type="button"
                       onClick={() => { setAssignModalLot(null); setShowAddContractorModal(true); }}
@@ -8161,6 +8892,255 @@ export default function ProductionPage() {
           </div>
           );
         })()}
+        {editFabricTarget && (
+          <div className="fixed inset-0 z-[240] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-950 text-white flex items-center justify-between">
+                <span className="text-sm font-bold">Edit Fabric Purchase</span>
+                <button type="button" onClick={() => setEditFabricTarget(null)}><X className="w-4 h-4 text-slate-400" /></button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/production/fabric', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      id: editFabricTarget.id,
+                      date: editFabricTarget.date,
+                      supplier: editFabricTarget.supplier,
+                      fabric_name: editFabricTarget.fabric_name,
+                      unit: editFabricTarget.unit,
+                      purchased_mtr: Number(editFabricTarget.purchased_mtr) || 0,
+                      rate_per_mtr: Number(editFabricTarget.rate_per_mtr) || 0,
+                      notes: editFabricTarget.notes,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (json.success) {
+                    showToast('Updated fabric purchase!');
+                    setEditFabricTarget(null);
+                    fetchData();
+                  } else {
+                    showToast(json.error || 'Failed to update fabric');
+                  }
+                }}
+                className="p-5 space-y-3 text-xs"
+              >
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="date" value={editFabricTarget.date} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, date: e.target.value })} className="px-3 py-2 rounded-xl border" />
+                  <input value={editFabricTarget.supplier} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, supplier: e.target.value })} placeholder="Vendor" className="px-3 py-2 rounded-xl border" />
+                </div>
+                <input required value={editFabricTarget.fabric_name} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, fabric_name: e.target.value })} placeholder="Fabric Name *" className="w-full px-3 py-2 rounded-xl border font-bold" />
+                <div className="grid grid-cols-3 gap-2">
+                  <select value={editFabricTarget.unit} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, unit: e.target.value })} className="px-3 py-2 rounded-xl border bg-white font-bold">
+                    <option value="mtr">mtr</option>
+                    <option value="kg">kg</option>
+                    <option value="yards">yards</option>
+                  </select>
+                  <input type="number" step="any" required value={editFabricTarget.purchased_mtr} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, purchased_mtr: e.target.value })} placeholder="Qty" className="px-3 py-2 rounded-xl border font-bold" />
+                  <input type="number" step="any" required value={editFabricTarget.rate_per_mtr} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, rate_per_mtr: e.target.value })} placeholder="Rate ₹" className="px-3 py-2 rounded-xl border font-bold" />
+                </div>
+                <input value={editFabricTarget.notes} onChange={(e) => setEditFabricTarget({ ...editFabricTarget, notes: e.target.value })} placeholder="Notes" className="w-full px-3 py-2 rounded-xl border" />
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setEditFabricTarget(null)} className="flex-1 py-2 rounded-xl border font-semibold">Cancel</button>
+                  <button type="submit" className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-bold">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {editVendorTarget && (
+          <div className="fixed inset-0 z-[240] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-950 text-white flex items-center justify-between">
+                <span className="text-sm font-bold">Edit Fabric Vendor</span>
+                <button type="button" onClick={() => setEditVendorTarget(null)}><X className="w-4 h-4 text-slate-400" /></button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/production/fabric', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: 'vendor', ...editVendorTarget }),
+                  });
+                  const json = await res.json();
+                  if (json.success) {
+                    showToast('Updated vendor!');
+                    setEditVendorTarget(null);
+                    fetchData();
+                  } else {
+                    showToast(json.error || 'Failed to update vendor');
+                  }
+                }}
+                className="p-5 space-y-3 text-xs"
+              >
+                <input required value={editVendorTarget.name} onChange={(e) => setEditVendorTarget({ ...editVendorTarget, name: e.target.value })} placeholder="Vendor Name *" className="w-full px-3 py-2 rounded-xl border font-bold" />
+                <input value={editVendorTarget.phone} onChange={(e) => setEditVendorTarget({ ...editVendorTarget, phone: e.target.value })} placeholder="Phone" className="w-full px-3 py-2 rounded-xl border" />
+                <input value={editVendorTarget.location} onChange={(e) => setEditVendorTarget({ ...editVendorTarget, location: e.target.value })} placeholder="City / Market" className="w-full px-3 py-2 rounded-xl border" />
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setEditVendorTarget(null)} className="flex-1 py-2 rounded-xl border font-semibold">Cancel</button>
+                  <button type="submit" className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-bold">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {editWorkerTarget && (
+          <div className="fixed inset-0 z-[240] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-950 text-white flex items-center justify-between">
+                <span className="text-sm font-bold">Edit Karigar / Unit</span>
+                <button type="button" onClick={() => setEditWorkerTarget(null)}><X className="w-4 h-4 text-slate-400" /></button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/production/workers', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: 'worker', ...editWorkerTarget }),
+                  });
+                  const json = await res.json();
+                  if (json.success) {
+                    showToast('Updated Karigar / Unit!');
+                    setEditWorkerTarget(null);
+                    fetchData();
+                  } else {
+                    showToast(json.error || 'Failed to update');
+                  }
+                }}
+                className="p-5 space-y-3 text-xs"
+              >
+                <input required value={editWorkerTarget.name} onChange={(e) => setEditWorkerTarget({ ...editWorkerTarget, name: e.target.value })} placeholder="Name *" className="w-full px-3 py-2 rounded-xl border font-bold" />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <select value={editWorkerTarget.role} onChange={(e) => setEditWorkerTarget({ ...editWorkerTarget, role: e.target.value })} className="px-3 py-2 rounded-xl border bg-white font-bold">
+                    {['Stitching', 'Cutting Master', 'Printer', 'Embroidery', 'Smocking', 'Button', 'Washing', 'Press'].map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </select>
+                  <input type="number" min={1} value={editWorkerTarget.tailor_count} onChange={(e) => setEditWorkerTarget({ ...editWorkerTarget, tailor_count: e.target.value })} placeholder="Workers" className="px-3 py-2 rounded-xl border" />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input value={editWorkerTarget.phone} onChange={(e) => setEditWorkerTarget({ ...editWorkerTarget, phone: e.target.value })} placeholder="Phone" className="px-3 py-2 rounded-xl border" />
+                  <input value={editWorkerTarget.pin} onChange={(e) => setEditWorkerTarget({ ...editWorkerTarget, pin: e.target.value })} placeholder="PIN" className="px-3 py-2 rounded-xl border font-mono" />
+                </div>
+                <input value={editWorkerTarget.location} onChange={(e) => setEditWorkerTarget({ ...editWorkerTarget, location: e.target.value })} placeholder="Location" className="w-full px-3 py-2 rounded-xl border" />
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setEditWorkerTarget(null)} className="flex-1 py-2 rounded-xl border font-semibold">Cancel</button>
+                  <button type="submit" className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-bold">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {editWorkerPayTarget && (
+          <div className="fixed inset-0 z-[240] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-950 text-white flex items-center justify-between">
+                <span className="text-sm font-bold">Edit Payment — {editWorkerPayTarget.worker_name}</span>
+                <button type="button" onClick={() => setEditWorkerPayTarget(null)}><X className="w-4 h-4 text-slate-400" /></button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/production/workers', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      payment_id: editWorkerPayTarget.payment_id,
+                      date: editWorkerPayTarget.date,
+                      amount: Number(editWorkerPayTarget.amount) || 0,
+                      mode: editWorkerPayTarget.mode,
+                      notes: editWorkerPayTarget.notes,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (json.success) {
+                    showToast('Updated payment!');
+                    setEditWorkerPayTarget(null);
+                    fetchData();
+                  } else {
+                    showToast(json.error || 'Failed to update payment');
+                  }
+                }}
+                className="p-5 space-y-3 text-xs"
+              >
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input type="date" value={editWorkerPayTarget.date} onChange={(e) => setEditWorkerPayTarget({ ...editWorkerPayTarget, date: e.target.value })} className="px-3 py-2 rounded-xl border" />
+                  <select value={editWorkerPayTarget.mode} onChange={(e) => setEditWorkerPayTarget({ ...editWorkerPayTarget, mode: e.target.value })} className="px-3 py-2 rounded-xl border bg-white font-semibold">
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </div>
+                <input type="number" required min={1} value={editWorkerPayTarget.amount} onChange={(e) => setEditWorkerPayTarget({ ...editWorkerPayTarget, amount: e.target.value })} placeholder="Amount ₹" className="w-full px-3 py-2 rounded-xl border font-black text-base" />
+                <input value={editWorkerPayTarget.notes} onChange={(e) => setEditWorkerPayTarget({ ...editWorkerPayTarget, notes: e.target.value })} placeholder="Notes" className="w-full px-3 py-2 rounded-xl border" />
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setEditWorkerPayTarget(null)} className="flex-1 py-2 rounded-xl border font-semibold">Cancel</button>
+                  <button type="submit" className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-bold">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {editFabPayTarget && (
+          <div className="fixed inset-0 z-[240] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl overflow-hidden">
+              <div className="px-5 py-3.5 bg-slate-950 text-white flex items-center justify-between">
+                <span className="text-sm font-bold">Edit Vendor Payment — {editFabPayTarget.fabric_name}</span>
+                <button type="button" onClick={() => setEditFabPayTarget(null)}><X className="w-4 h-4 text-slate-400" /></button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/production/fabric', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      type: 'payment',
+                      id: editFabPayTarget.id,
+                      date: editFabPayTarget.date,
+                      amount: Number(editFabPayTarget.amount) || 0,
+                      mode: editFabPayTarget.mode,
+                      notes: editFabPayTarget.notes,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (json.success) {
+                    showToast('Updated vendor payment!');
+                    setEditFabPayTarget(null);
+                    fetchData();
+                  } else {
+                    showToast(json.error || 'Failed to update payment');
+                  }
+                }}
+                className="p-5 space-y-3 text-xs"
+              >
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input type="date" value={editFabPayTarget.date} onChange={(e) => setEditFabPayTarget({ ...editFabPayTarget, date: e.target.value })} className="px-3 py-2 rounded-xl border" />
+                  <select value={editFabPayTarget.mode} onChange={(e) => setEditFabPayTarget({ ...editFabPayTarget, mode: e.target.value })} className="px-3 py-2 rounded-xl border bg-white font-semibold">
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </div>
+                <input type="number" required min={1} value={editFabPayTarget.amount} onChange={(e) => setEditFabPayTarget({ ...editFabPayTarget, amount: e.target.value })} placeholder="Amount ₹" className="w-full px-3 py-2 rounded-xl border font-black text-base" />
+                <input value={editFabPayTarget.notes} onChange={(e) => setEditFabPayTarget({ ...editFabPayTarget, notes: e.target.value })} placeholder="Notes" className="w-full px-3 py-2 rounded-xl border" />
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={() => setEditFabPayTarget(null)} className="flex-1 py-2 rounded-xl border font-semibold">Cancel</button>
+                  <button type="submit" className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-bold">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         <CameraScannerModal
           isOpen={showLotCamera}
           title="Scan Register / Cutting Sheet"

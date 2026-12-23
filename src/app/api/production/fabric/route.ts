@@ -295,6 +295,36 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const body = await req.json();
+
+    if (body.type === 'vendor') {
+      const vendors = await readStore<any[]>(FABRIC_VENDORS_KEY, FABRIC_VENDORS_FILE, []);
+      const idx = vendors.findIndex((v: any) => v.id === body.id);
+      if (idx === -1) return NextResponse.json({ success: false, error: 'Vendor not found' }, { status: 404 });
+      vendors[idx] = {
+        ...vendors[idx],
+        name: body.name !== undefined ? String(body.name).trim() : vendors[idx].name,
+        phone: body.phone !== undefined ? String(body.phone).trim() : vendors[idx].phone,
+        location: body.location !== undefined ? String(body.location).trim() : vendors[idx].location,
+      };
+      await writeStore(FABRIC_VENDORS_KEY, FABRIC_VENDORS_FILE, vendors);
+      return NextResponse.json({ success: true, vendor: vendors[idx] });
+    }
+
+    if (body.type === 'payment') {
+      const payments = await readStore<any[]>(FABRIC_PAYMENTS_KEY, FABRIC_PAYMENTS_FILE, []);
+      const idx = payments.findIndex((p: any) => p.id === body.id);
+      if (idx === -1) return NextResponse.json({ success: false, error: 'Vendor payment not found' }, { status: 404 });
+      payments[idx] = {
+        ...payments[idx],
+        date: body.date || payments[idx].date,
+        amount: body.amount !== undefined ? Number(body.amount) || 0 : payments[idx].amount,
+        mode: body.mode || payments[idx].mode,
+        notes: body.notes !== undefined ? String(body.notes) : payments[idx].notes,
+      };
+      await writeStore(FABRIC_PAYMENTS_KEY, FABRIC_PAYMENTS_FILE, payments);
+      return NextResponse.json({ success: true, payment: payments[idx] });
+    }
+
     const fabrics = await readStore<any[]>(FABRIC_KEY, FABRIC_FILE, []);
     const idx = fabrics.findIndex((f: any) => f.id === body.id);
     if (idx === -1) {
